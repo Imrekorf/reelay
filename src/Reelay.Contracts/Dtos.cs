@@ -1,0 +1,200 @@
+using System.Text.Json.Serialization;
+
+namespace Reelay.Contracts;
+
+// Enums are serialised as strings (JsonStringEnumConverter on both sides).
+
+[JsonConverter(typeof(JsonStringEnumConverter<MediaKindDto>))]
+public enum MediaKindDto { Movie, Tv }
+
+[JsonConverter(typeof(JsonStringEnumConverter<RequestStatusDto>))]
+public enum RequestStatusDto { Pending, Active, Completed, PartiallyCompleted, Failed, Cancelled }
+
+[JsonConverter(typeof(JsonStringEnumConverter<JobStatusDto>))]
+public enum JobStatusDto { Pending, Resolving, Downloading, Importing, Completed, Failed, Cancelled }
+
+[JsonConverter(typeof(JsonStringEnumConverter<RequestSourceDto>))]
+public enum RequestSourceDto { Web, Api, Seerr }
+
+// ---------- search / media ----------
+
+public sealed record SearchResultDto(
+    MediaKindDto Kind,
+    int TmdbId,
+    string? ImdbId,
+    string Title,
+    string? Overview,
+    DateOnly? ReleaseDate,
+    string? PosterUrl,
+    double? Rating);
+
+public sealed record EpisodeDto(int Season, int Episode, string? Title, DateOnly? AirDate, int? RuntimeMinutes, bool Aired);
+
+public sealed record SeasonDto(int Season, string? Name, int EpisodeCount, IReadOnlyList<EpisodeDto> Episodes);
+
+public sealed record SourceAvailabilityDto(
+    string ProviderKey,
+    string ProviderName,
+    // "Available", "NotAvailable", "Unknown"
+    string Availability,
+    int? Height,
+    IReadOnlyList<string> SubtitleLanguages,
+    string? Detail,
+    DateTimeOffset CheckedAt);
+
+public sealed record MediaDetailsDto(
+    MediaKindDto Kind,
+    int TmdbId,
+    string? ImdbId,
+    string Title,
+    string? Overview,
+    DateOnly? ReleaseDate,
+    string? PosterUrl,
+    string? BackdropUrl,
+    int? RuntimeMinutes,
+    IReadOnlyList<string> Genres,
+    double? Rating,
+    int SeasonCount,
+    int EpisodeCount,
+    IReadOnlyList<SeasonDto> Seasons,
+    IReadOnlyList<SourceAvailabilityDto> Sources,
+    // Union of subtitle languages known from <see cref="Sources"/> (cached resolves).
+    IReadOnlyList<string> SubtitleLanguages);
+
+// ---------- requests ----------
+
+/// <summary>Which seasons/episodes to download. Episodes empty = the whole season (aired episodes).</summary>
+public sealed record SeasonSelectionDto(int Season, IReadOnlyList<int>? Episodes = null);
+
+public sealed record CreateRequestDto(
+    MediaKindDto Kind,
+    int TmdbId,
+    // TV only; null/empty = all aired episodes of all seasons.
+    IReadOnlyList<SeasonSelectionDto>? Seasons = null,
+    // null = auto-select.
+    string? PreferredProviderKey = null,
+    // Restrict auto-select to these providers; null/empty = all enabled.
+    IReadOnlyList<string>? AllowedProviderKeys = null);
+
+public sealed record AttemptDto(
+    long Id,
+    string ProviderKey,
+    string Stage,
+    string Outcome,
+    int? Height,
+    long DurationMs,
+    double? Progress,
+    string? Detail,
+    DateTimeOffset At);
+
+public sealed record JobDto(
+    Guid Id,
+    int? Season,
+    int? Episode,
+    string? EpisodeTitle,
+    JobStatusDto Status,
+    double Progress,
+    // Bytes per second while downloading.
+    double? Speed,
+    TimeSpan? Eta,
+    string? ProviderKey,
+    int Attempts,
+    int? Height,
+    string? LastError,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? StartedAt,
+    DateTimeOffset? CompletedAt,
+    TimeSpan? DownloadDuration,
+    long? SizeBytes,
+    string? OutputPath);
+
+public sealed record RequestSummaryDto(
+    Guid Id,
+    MediaKindDto Kind,
+    int TmdbId,
+    string Title,
+    int? Year,
+    string? PosterUrl,
+    RequestStatusDto Status,
+    // Average of the jobs' progress, 0..1.
+    double Progress,
+    int JobCount,
+    int CompletedJobs,
+    int FailedJobs,
+    string? PreferredProviderKey,
+    string? CurrentProviderKey,
+    RequestSourceDto Source,
+    string? RequestedBy,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? CompletedAt);
+
+public sealed record RequestDetailsDto(
+    RequestSummaryDto Summary,
+    IReadOnlyList<string> AllowedProviderKeys,
+    IReadOnlyList<JobDto> Jobs,
+    // Most recent first.
+    IReadOnlyList<AttemptDto> Attempts);
+
+public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int Total);
+
+// ---------- providers ----------
+
+public sealed record ProviderSettingDto(string Name, string Description, string? Value, string? DefaultValue, bool IsSecret, bool IsOverridden);
+
+public sealed record ProviderStatsDto(
+    int Attempts,
+    int Successes,
+    int Failures,
+    int NotAvailable,
+    double? MedianResolveMs,
+    double? MedianDownloadSeconds,
+    double? AverageBytesPerSecond,
+    DateTimeOffset? LastSuccessAt,
+    DateTimeOffset? LastFailureAt);
+
+public sealed record ProviderDto(
+    string Key,
+    string DisplayName,
+    bool IsEnabled,
+    bool SupportsMovies,
+    bool SupportsTv,
+    // 0..1 credibility score.
+    double Score,
+    double Reliability,
+    double Speed,
+    double Availability,
+    DateTimeOffset? CooldownUntil,
+    bool IsPlugin,
+    ProviderStatsDto Stats,
+    IReadOnlyList<ProviderSettingDto> Settings);
+
+/// <summary>Null properties are left unchanged. Setting values: null in the dictionary = reset to default.</summary>
+public sealed record UpdateProviderDto(bool? IsEnabled = null, IReadOnlyDictionary<string, string?>? Settings = null);
+
+// ---------- settings / api keys ----------
+
+public sealed record SettingDto(
+    string Key,
+    // Masked ("••••") for secrets.
+    string? Value,
+    bool IsSecret,
+    // "Default", "ConfigFile", "Environment", "Database"
+    string Source,
+    string? Description,
+    DateTimeOffset? UpdatedAt,
+    string? UpdatedBy);
+
+public sealed record UpdateSettingDto(string? Value);
+
+public sealed record ApiKeyDto(Guid Id, string Name, string Prefix, string Role, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt);
+
+public sealed record CreateApiKeyDto(string Name, string Role);
+
+/// <summary>The only time the full key is shown.</summary>
+public sealed record CreatedApiKeyDto(ApiKeyDto Key, string Secret);
+
+public sealed record ProblemDto(string Title, string? Detail, int Status);
+
+// ---------- misc ----------
+
+public sealed record WhoAmIDto(string? Name, IReadOnlyList<string> Roles, bool IsAdmin);
