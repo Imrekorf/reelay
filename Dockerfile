@@ -28,8 +28,10 @@ RUN dotnet restore src/Reelay.Api/Reelay.Api.csproj && dotnet restore src/Reelay
 # ---------- build ----------
 FROM restore AS build
 COPY src/ src/
-RUN dotnet publish src/Reelay.Api/Reelay.Api.csproj -c Release --no-restore -o /out/api \
- && dotnet publish src/Reelay.Web/Reelay.Web.csproj -c Release --no-restore -o /out/web
+# No --no-restore: the Blazor script package (_framework/blazor.web.js) is only resolved once the .razor files
+# are present; the packages themselves are already cached by the restore stage.
+RUN dotnet publish src/Reelay.Api/Reelay.Api.csproj -c Release -o /out/api \
+ && dotnet publish src/Reelay.Web/Reelay.Web.csproj -c Release -o /out/web
 
 FROM ${FFMPEG_IMAGE} AS ffmpeg
 
