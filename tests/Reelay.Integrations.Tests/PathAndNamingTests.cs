@@ -102,27 +102,3 @@ public class NamingTests
         Assert.Equal(wanted, MediaPaths.FindEpisodeVideo(root.Combine("Show"), 1, 1));
     }
 }
-
-public class LanguageCodeTests
-{
-    [Theory]
-    [InlineData("en", "en")]
-    [InlineData("eng", "en")]
-    [InlineData("en-US", "en")]
-    [InlineData("English", "en")]
-    [InlineData("pol", "pl")]
-    [InlineData("nld", "nl")]
-    [InlineData("dut", "nl")]
-    [InlineData("ger", "de")]
-    public void Normalize_ReturnsTwoLetterCode(string input, string expected) => Assert.Equal(expected, LanguageCode.Normalize(input));
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("not a language at all")]
-    public void Normalize_Unknown_IsNull(string? input) => Assert.Null(LanguageCode.Normalize(input));
-
-    [Fact]
-    public void NormalizeAll_DropsUnknownAndDuplicates() =>
-        Assert.Equal(["en", "nl"], LanguageCode.NormalizeAll(["eng", "en", "dut", "???"]));
-}

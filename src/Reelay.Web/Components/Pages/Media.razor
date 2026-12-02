@@ -92,8 +92,11 @@ else
 
     private IReadOnlyList<SourceAvailabilityDto> Sources => fullSources ?? details?.Sources ?? [];
 
+    /// <summary>The episode "Check sources" resolves: the first selected one (S01E01 without a selection).</summary>
     private string? CheckContext =>
-        details?.Kind == MediaKindDto.Tv && selection?.First() is { } f ? Format.Episode(f.Season, f.Episode) : details?.Kind == MediaKindDto.Tv ? "S01E01" : null;
+        details?.Kind != MediaKindDto.Tv ? null
+        : selection?.First() is { } first ? Format.Episode(first.Season, first.Episode)
+        : "S01E01";
 
     private bool CanSubmit => details is not null && !submitting &&
                               (details.Kind == MediaKindDto.Movie || selection is { IsEmpty: false });

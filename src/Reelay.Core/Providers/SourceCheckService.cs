@@ -4,7 +4,6 @@ using Microsoft.Extensions.Options;
 using Reelay.Contracts;
 using Reelay.Core.Data;
 using Reelay.Core.Engine.Selection;
-using Reelay.Core.Infrastructure;
 using Reelay.Core.Options;
 using Reelay.Core.Services;
 using Reelay.Providers.Abstractions;

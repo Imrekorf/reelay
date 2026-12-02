@@ -3,7 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Reelay.Core.Data;
 using Reelay.Core.Entities;
-using Reelay.Core.Infrastructure;
 using Reelay.Providers.Abstractions;
 
 namespace Reelay.Core.Engine.Selection;
@@ -27,7 +26,7 @@ public sealed class SourceCacheStore(IServiceScopeFactory scopeFactory, ILogger<
         {
             ResolveOutcome.Success => new SourceCacheUpdate(providerKey, media, Availability.Available,
                 result.Streams.Max(s => s.Height),
-                result.Streams.SelectMany(s => s.Subtitles).Select(s => Languages.Normalize(s.Language)).Distinct().ToList(),
+                result.Streams.SelectMany(s => s.Subtitles).Select(s => LanguageCodes.Normalize(s.Language)).Distinct().ToList(),
                 null, now),
             ResolveOutcome.NotAvailable => new SourceCacheUpdate(providerKey, media, Availability.NotAvailable, null, [], result.Detail, now),
             _ => new SourceCacheUpdate(providerKey, media, Availability.Unknown, null, null, result.Detail, now),

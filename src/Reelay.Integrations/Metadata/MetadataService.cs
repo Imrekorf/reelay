@@ -4,8 +4,10 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Reelay.Contracts;
+using Reelay.Core.Infrastructure;
 using Reelay.Core.Options;
 using Reelay.Core.Services;
+using Reelay.Integrations.Http;
 using Reelay.Integrations.Omdb;
 using Reelay.Integrations.Options;
 using Reelay.Integrations.Tmdb;
@@ -25,10 +27,8 @@ public sealed partial class MetadataService(
     IOptionsMonitor<TmdbOptions> tmdbOptions,
     IOptionsMonitor<SearchOptions> searchOptions,
     ILogger<MetadataService> logger,
-    TimeProvider? time = null) : IMetadataService
+    TimeProvider time) : IMetadataService
 {
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
-
     public async Task<IReadOnlyList<SearchResultDto>> SearchAsync(string query, CancellationToken cancellationToken)
     {
         var text = query?.Trim() ?? string.Empty;
@@ -56,62 +56,67 @@ public sealed partial class MetadataService(
 
     private async Task<IReadOnlyList<SearchResultDto>> SearchByImdbIdAsync(string imdbId, CancellationToken ct)
     {
-        var found = new List<SearchResultDto>();
-
-        if (tmdb.IsConfigured)
-        {
-            var find = await tmdb.FindByImdbIdAsync(imdbId, ct);
-            if (find is not null)
-            {
-                found.AddRange(find.MovieResults.Select(m => { m.MediaType = "movie"; return ToSearchResult(m, imdbId); }).OfType<SearchResultDto>());
-                found.AddRange(find.TvResults.Select(t => { t.MediaType = "tv"; return ToSearchResult(t, imdbId); }).OfType<SearchResultDto>());
-
-                // An episode's IMDb id: offer the show.
-                foreach (var showId in find.TvEpisodeResults.Select(e => e.ShowId).OfType<int>().Distinct())
-                {
-                    if (found.Any(r => r.Kind == MediaKindDto.Tv && r.TmdbId == showId))
-                        continue;
-                    if (await GetDetailsAsync(MediaKind.Tv, showId, ct) is { } show)
-                        found.Add(new SearchResultDto(MediaKindDto.Tv, show.TmdbId, show.ImdbId, show.Title, show.Overview,
-                            show.ReleaseDate, show.PosterUrl, show.Rating));
-                }
-            }
-        }
-
+        var found = tmdb.IsConfigured ? await FindOnTmdbAsync(imdbId, ct) : [];
         if (found.Count > 0 || !omdb.IsConfigured)
             return found;
 
         // TMDB doesn't link this IMDb id (happens for new or obscure titles): ask OMDb for title and year.
+        return await FindViaOmdbAsync(imdbId, ct);
+    }
+
+    private async Task<List<SearchResultDto>> FindOnTmdbAsync(string imdbId, CancellationToken ct)
+    {
+        var find = await tmdb.FindByImdbIdAsync(imdbId, ct);
+        if (find is null)
+            return [];
+
+        var found = new List<SearchResultDto>();
+        found.AddRange(find.MovieResults.Select(m => ToSearchResult(m, imdbId, MediaKindDto.Movie)).OfType<SearchResultDto>());
+        found.AddRange(find.TvResults.Select(t => ToSearchResult(t, imdbId, MediaKindDto.Tv)).OfType<SearchResultDto>());
+
+        // An episode's IMDb id: offer the show.
+        foreach (var showId in find.TvEpisodeResults.Select(e => e.ShowId).OfType<int>().Distinct())
+        {
+            if (found.Any(r => r.Kind == MediaKindDto.Tv && r.TmdbId == showId))
+                continue;
+            if (await GetDetailsAsync(MediaKind.Tv, showId, ct) is { } show)
+                found.Add(new SearchResultDto(MediaKindDto.Tv, show.TmdbId, show.ImdbId, show.Title, show.Overview,
+                    show.ReleaseDate, show.PosterUrl, show.Rating));
+        }
+        return found;
+    }
+
+    /// <summary>OMDb's title and year, searched on TMDB; empty when that finds nothing (no TMDB id = can't be requested).</summary>
+    private async Task<IReadOnlyList<SearchResultDto>> FindViaOmdbAsync(string imdbId, CancellationToken ct)
+    {
         OmdbTitle? title;
         try
         {
             title = await omdb.GetByImdbIdAsync(imdbId, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex.IsNotCancelledBy(ct))
         {
-            logger.LogWarning("OMDb lookup of {ImdbId} failed: {Reason}", imdbId, Http.IntegrationHttp.Describe(ex));
-            return found;
+            logger.LogWarning("OMDb lookup of {ImdbId} failed: {Reason}", imdbId, IntegrationHttp.Describe(ex));
+            return [];
         }
 
         if (title is null)
-            return found;
-
+            return [];
         if (title.Type == "episode" && title.SeriesImdbId is { } seriesId && seriesId != imdbId)
             return await SearchByImdbIdAsync(seriesId, ct);
 
-        var isTv = title.Type == "series";
         if (tmdb.IsConfigured)
         {
+            var isTv = title.Type == "series";
             var candidates = isTv
                 ? await tmdb.SearchTvAsync(title.Title, title.Year, ct)
                 : await tmdb.SearchMovieAsync(title.Title, title.Year, ct);
-            if (candidates.FirstOrDefault() is { } best && ToSearchResult(best, imdbId) is { } result)
+            if (candidates.FirstOrDefault() is { } best && ToSearchResult(best, imdbId, isTv ? MediaKindDto.Tv : MediaKindDto.Movie) is { } result)
                 return [result with { Rating = result.Rating ?? title.ImdbRating }];
         }
 
-        // Without a TMDB id the title can't be requested; nothing to return.
         logger.LogInformation("{ImdbId} ({Title}) is not on TMDB.", imdbId, title.Title);
-        return found;
+        return [];
     }
 
     public async Task<MediaDetailsDto?> GetDetailsAsync(MediaKind kind, int tmdbId, CancellationToken cancellationToken)
@@ -162,7 +167,7 @@ public sealed partial class MetadataService(
             return null;
 
         var seasons = await LoadSeasonsAsync(tv, ct);
-        var today = DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime);
+        var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
         var seasonDtos = seasons.Select(s => MapSeason(s, today)).ToList();
 
         // Specials (season 0) are listed, but not counted as part of the show.
@@ -204,10 +209,10 @@ public sealed partial class MetadataService(
                     return season;
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            catch (Exception ex) when (ex.IsNotCancelledBy(ct))
             {
                 logger.LogWarning("TMDB season {Season} of {TvId} failed: {Reason}",
-                    summary.SeasonNumber, tv.Id, Http.IntegrationHttp.Describe(ex));
+                    summary.SeasonNumber, tv.Id, IntegrationHttp.Describe(ex));
             }
             finally
             {
@@ -262,13 +267,14 @@ public sealed partial class MetadataService(
         return values[values.Count / 2];
     }
 
-    private SearchResultDto? ToSearchResult(TmdbSearchItem item, string? imdbId)
+    /// <summary><paramref name="kind"/> for results without media_type (/find, typed searches); null when neither tells.</summary>
+    private SearchResultDto? ToSearchResult(TmdbSearchItem item, string? imdbId, MediaKindDto? kind = null)
     {
-        var kind = item.MediaType switch
+        kind ??= item.MediaType switch
         {
             "movie" => MediaKindDto.Movie,
             "tv" => MediaKindDto.Tv,
-            _ => (MediaKindDto?)null,
+            _ => null,
         };
         if (kind is null)
             return null;

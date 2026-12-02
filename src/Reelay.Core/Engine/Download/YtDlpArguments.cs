@@ -1,7 +1,7 @@
 using System.Globalization;
-using Reelay.Core.Infrastructure;
 using Reelay.Core.Options;
 using Reelay.Core.Services;
+using Reelay.Providers.Abstractions;
 
 namespace Reelay.Core.Engine.Download;
 
@@ -135,7 +135,7 @@ public static class YtDlpArguments
     /// <summary>Best video + best audio in the preferred languages (in order), any best audio, then best muxed.</summary>
     public static string BuildFormatSelector(IEnumerable<string>? preferredAudioLanguages)
     {
-        var parts = Languages.NormalizeList(preferredAudioLanguages)
+        var parts = LanguageCodes.NormalizeList(preferredAudioLanguages)
             .Where(l => l.All(char.IsAsciiLetterLower))
             .Select(l => $"bv*+ba[language^={l}]")
             .ToList();

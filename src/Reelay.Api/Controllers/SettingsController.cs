@@ -25,7 +25,7 @@ public sealed class SettingsController(SettingsService settings) : ReelayControl
     /// <summary>Saves a database override, which wins over config.ini and env. Lists are comma separated.</summary>
     [HttpPut("{key}")]
     [ProducesResponseType<SettingDto>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SettingDto>> Update(string key, [FromBody] UpdateSettingDto update, CancellationToken cancellationToken) =>
         FromResult(await settings.UpdateAsync(key, update.Value, User.CallerName(), cancellationToken));
@@ -33,7 +33,7 @@ public sealed class SettingsController(SettingsService settings) : ReelayControl
     /// <summary>Removes the override: the config.ini/env/default value applies again.</summary>
     [HttpDelete("{key}")]
     [ProducesResponseType<SettingDto>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SettingDto>> Reset(string key, CancellationToken cancellationToken) =>
         FromResult(await settings.ResetAsync(key, cancellationToken));

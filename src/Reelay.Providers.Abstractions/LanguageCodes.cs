@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Reelay.Providers.Support;
+namespace Reelay.Providers.Abstractions;
 
 /// <summary>Normalises provider language labels ("English", "Español", "eng", "ger", "pt-BR") to ISO 639-1.</summary>
 public static class LanguageCodes
@@ -100,6 +100,14 @@ public static class LanguageCodes
 
     /// <summary>ISO 639-1 code for a language label or code; null when it doesn't map to one ("Original audio").</summary>
     public static string? ToIsoCode(string? label) => Normalize(label) is { Length: 2 } code ? code : null;
+
+    /// <summary>Normalised, distinct codes; entries may themselves be lists ("en,de" from ini/env).</summary>
+    public static IReadOnlyList<string> NormalizeList(IEnumerable<string>? values) =>
+        (values ?? [])
+            .SelectMany(v => (v ?? string.Empty).Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Select(Normalize)
+            .Distinct()
+            .ToList();
 
     private static Dictionary<string, string> BuildLookup()
     {

@@ -26,7 +26,7 @@ public sealed class SubtitleFetcher(
         var result = new List<SubtitleFile>();
         foreach (var track in tracks)
         {
-            var language = Languages.Normalize(track.Language);
+            var language = LanguageCodes.Normalize(track.Language);
             var format = (track.Format ?? "vtt").Trim().TrimStart('.').ToLowerInvariant();
             var basePath = Path.Combine(spec.OutputDirectory, $"{spec.FileNameWithoutExtension}.{language}");
             var sourcePath = $"{basePath}.{(format == "srt" ? "srt" : format)}";
@@ -85,10 +85,10 @@ public sealed class SubtitleFetcher(
     /// <summary>Tracks whose language is wanted (empty list = all), one per language, provider order kept.</summary>
     public static IReadOnlyList<SubtitleTrack> Select(IReadOnlyList<SubtitleTrack> tracks, IEnumerable<string>? wanted)
     {
-        var languages = Languages.NormalizeList(wanted);
+        var languages = LanguageCodes.NormalizeList(wanted);
         return tracks
-            .Where(t => languages.Count == 0 || languages.Contains(Languages.Normalize(t.Language)) || languages.Contains(Languages.Normalize(t.Label)))
-            .GroupBy(t => Languages.Normalize(t.Language) is "und" ? Languages.Normalize(t.Label) : Languages.Normalize(t.Language))
+            .Where(t => languages.Count == 0 || languages.Contains(LanguageCodes.Normalize(t.Language)) || languages.Contains(LanguageCodes.Normalize(t.Label)))
+            .GroupBy(t => LanguageCodes.Normalize(t.Language) is "und" ? LanguageCodes.Normalize(t.Label) : LanguageCodes.Normalize(t.Language))
             .Select(g => g.First() with { Language = g.Key })
             .ToList();
     }

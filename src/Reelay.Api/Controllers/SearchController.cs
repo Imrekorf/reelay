@@ -13,7 +13,7 @@ public sealed class SearchController(IMetadataService metadata) : ReelayControll
     /// <summary>Title search (movies and TV) or IMDb id lookup ("tt1234567").</summary>
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<SearchResultDto>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<ActionResult<IReadOnlyList<SearchResultDto>>> Search([FromQuery] string? query, CancellationToken cancellationToken) =>
         string.IsNullOrWhiteSpace(query)
             ? InvalidRequest("query is required.")

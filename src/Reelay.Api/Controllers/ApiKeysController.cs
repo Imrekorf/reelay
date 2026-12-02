@@ -18,7 +18,7 @@ public sealed class ApiKeysController(ApiKeyService apiKeys) : ReelayControllerB
     /// <summary>Role User or Admin. The response is the only time the full key is shown.</summary>
     [HttpPost]
     [ProducesResponseType<CreatedApiKeyDto>(StatusCodes.Status201Created)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<ActionResult<CreatedApiKeyDto>> Create([FromBody] CreateApiKeyDto request, CancellationToken cancellationToken)
     {
         var result = await apiKeys.CreateAsync(request, cancellationToken);

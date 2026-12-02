@@ -18,7 +18,7 @@ public sealed class RequestsController(IRequestService requests, IOptions<ApiOpt
     /// <summary>Requests, newest first; optional status filter ("Active", "Failed"…). Page size 1–100.</summary>
     [HttpGet]
     [ProducesResponseType<PagedResult<RequestSummaryDto>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<ActionResult<PagedResult<RequestSummaryDto>>> List(
         [FromQuery] string? status, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken cancellationToken)
     {
@@ -39,7 +39,7 @@ public sealed class RequestsController(IRequestService requests, IOptions<ApiOpt
     /// <summary>Queues a movie, or the selected seasons/episodes of a show (all aired episodes when none are given).</summary>
     [HttpPost]
     [ProducesResponseType<RequestDetailsDto>(StatusCodes.Status201Created)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<ActionResult<RequestDetailsDto>> Create([FromBody] CreateRequestDto request, CancellationToken cancellationToken)
     {
         var details = await requests.CreateAsync(request, HttpContext.RequestSource(apiOptions.Value), User.CallerName(), cancellationToken);

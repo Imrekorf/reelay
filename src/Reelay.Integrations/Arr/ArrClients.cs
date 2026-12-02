@@ -70,29 +70,47 @@ public abstract class ArrClientBase(IHttpClientFactory httpFactory, string clien
     public int QualityProfileId => Options.QualityProfileId;
     public bool Monitored => Options.Monitored;
 
-    public async Task<ArrCommand> ImportFolderAsync(string arrFolder, CancellationToken ct)
-    {
-        // Move (not Auto, which may copy/hardlink) so the import folder ends up empty.
-        var command = await SendAsync<JsonObject>(HttpMethod.Post, "api/v3/command",
-            new { name = ScanCommand, path = arrFolder, importMode = "Move" }, ct);
-        return ToCommand(command) ?? throw new IntegrationException($"{Name} returned an empty answer for {ScanCommand}.");
-    }
+    // Move (not Auto, which may copy/hardlink) so the import folder ends up empty.
+    public Task<ArrCommand> ImportFolderAsync(string arrFolder, CancellationToken ct) =>
+        StartCommandAsync(new JsonObject { ["name"] = ScanCommand, ["path"] = arrFolder, ["importMode"] = "Move" }, ct);
 
     public async Task<ArrCommand?> GetCommandAsync(int id, CancellationToken ct) =>
         ToCommand(await SendAsync<JsonObject>(HttpMethod.Get, $"api/v3/command/{id}", null, ct, nullOn404: true));
 
-    public async Task<ArrCommand> RescanAsync(int titleId, CancellationToken ct)
-    {
-        var body = new JsonObject { ["name"] = RescanCommand, [RescanIdProperty] = titleId };
-        return ToCommand(await SendAsync<JsonObject>(HttpMethod.Post, "api/v3/command", body, ct))
-               ?? throw new IntegrationException($"{Name} returned an empty answer for {RescanCommand}.");
-    }
+    public Task<ArrCommand> RescanAsync(int titleId, CancellationToken ct) =>
+        StartCommandAsync(new JsonObject { ["name"] = RescanCommand, [RescanIdProperty] = titleId }, ct);
 
     public async Task<string?> GetVersionAsync(CancellationToken ct) =>
         (await SendAsync<JsonObject>(HttpMethod.Get, "api/v3/system/status", null, ct))?["version"]?.GetValue<string>();
 
+    private async Task<ArrCommand> StartCommandAsync(JsonObject body, CancellationToken ct) =>
+        ToCommand(await SendAsync<JsonObject>(HttpMethod.Post, "api/v3/command", body, ct))
+        ?? throw new IntegrationException($"{Name} returned an empty answer for {body["name"]}.");
+
+    /// <summary>
+    /// Completes a lookup result with the shared add fields and POSTs it to <c>api/v3/{resource}</c>. A 400 for a
+    /// title someone added meanwhile ("has already been added") returns that title.
+    /// </summary>
+    protected async Task<ArrTitle?> AddTitleAsync(string resource, JsonObject title, ArrAddRequest request,
+        Func<JsonObject, ArrTitle> toTitle, Func<Task<ArrTitle?>> findExisting, CancellationToken ct)
+    {
+        title.Remove("path"); // Radarr/Sonarr name the folder themselves
+        title["rootFolderPath"] = await EnsureRootFolderAsync(request.RootFolderPath, ct);
+        title["qualityProfileId"] = await ResolveQualityProfileAsync(request.QualityProfileId, ct);
+        title["monitored"] = request.Monitored;
+
+        using var response = await SendRawAsync(HttpMethod.Post, $"api/v3/{resource}", title, ct);
+        if (response.IsSuccessStatusCode)
+            return await response.Content.ReadFromJsonAsync<JsonObject>(IntegrationHttp.Web, ct) is { } created ? toTitle(created) : null;
+        if (response.StatusCode == HttpStatusCode.BadRequest && await findExisting() is { } existing)
+            return existing;
+
+        await IntegrationHttp.EnsureSuccessAsync(response, Name, ct);
+        return null;
+    }
+
     /// <summary>The root folder (added when Radarr/Sonarr don't have it); titles can only be added below a known one.</summary>
-    protected async Task<string> EnsureRootFolderAsync(string path, CancellationToken ct)
+    private async Task<string> EnsureRootFolderAsync(string path, CancellationToken ct)
     {
         static string Normalize(string p) => p.Replace('\\', '/').TrimEnd('/').ToLowerInvariant();
 
@@ -106,7 +124,7 @@ public abstract class ArrClientBase(IHttpClientFactory httpFactory, string clien
         return path;
     }
 
-    protected async Task<int> ResolveQualityProfileAsync(int wanted, CancellationToken ct)
+    private async Task<int> ResolveQualityProfileAsync(int wanted, CancellationToken ct)
     {
         var profiles = await SendAsync<JsonArray>(HttpMethod.Get, "api/v3/qualityprofile", null, ct) ?? [];
         var ids = profiles.Select(p => p?["id"]?.GetValue<int>()).OfType<int>().ToList();
@@ -170,27 +188,13 @@ public sealed class RadarrClient(IHttpClientFactory httpFactory, IOptionsMonitor
         if (movie is null || movie.Count == 0)
             return null;
 
-        movie.Remove("path"); // Radarr names the folder itself
-        movie["rootFolderPath"] = await EnsureRootFolderAsync(request.RootFolderPath, ct);
-        movie["qualityProfileId"] = await ResolveQualityProfileAsync(request.QualityProfileId, ct);
-        movie["monitored"] = request.Monitored;
         movie["minimumAvailability"] = "announced";
         movie["addOptions"] = new JsonObject
         {
             ["monitor"] = request.Monitored ? "movieOnly" : "none",
             ["searchForMovie"] = false,
         };
-
-        using var response = await SendRawAsync(HttpMethod.Post, "api/v3/movie", movie, ct);
-        if (response.IsSuccessStatusCode)
-            return await response.Content.ReadFromJsonAsync<JsonObject>(IntegrationHttp.Web, ct) is { } created ? ToTitle(created) : null;
-
-        // Added concurrently by someone else: 400 "has already been added".
-        if (response.StatusCode == HttpStatusCode.BadRequest && await GetMovieAsync(request.TmdbId, ct) is { } existing)
-            return existing;
-
-        await IntegrationHttp.EnsureSuccessAsync(response, Name, ct);
-        return null;
+        return await AddTitleAsync("movie", movie, request, ToTitle, () => GetMovieAsync(request.TmdbId, ct), ct);
     }
 
     private static ArrTitle ToTitle(JsonObject m) => new(
@@ -235,10 +239,6 @@ public sealed class SonarrClient(IHttpClientFactory httpFactory, IOptionsMonitor
         if ((Int(series["tvdbId"]) ?? 0) <= 0)
             throw new IntegrationException("Sonarr only adds series with a TVDB id, and this one has none.");
 
-        series.Remove("path");
-        series["rootFolderPath"] = await EnsureRootFolderAsync(request.RootFolderPath, ct);
-        series["qualityProfileId"] = await ResolveQualityProfileAsync(request.QualityProfileId, ct);
-        series["monitored"] = request.Monitored;
         series["seasonFolder"] = true;
         series["addOptions"] = new JsonObject
         {
@@ -246,34 +246,23 @@ public sealed class SonarrClient(IHttpClientFactory httpFactory, IOptionsMonitor
             ["searchForMissingEpisodes"] = false,
             ["searchForCutoffUnmetEpisodes"] = false,
         };
+        var title = await AddTitleAsync("series", series, request, ToTitle, () => GetSeriesAsync(request.TmdbId, request.TvdbId, ct), ct);
+        if (title is not null)
+            await WaitForEpisodeListAsync(title.Id, ct);
+        return title;
+    }
 
-        using var response = await SendRawAsync(HttpMethod.Post, "api/v3/series", series, ct);
-        if (!response.IsSuccessStatusCode)
-        {
-            if (response.StatusCode == HttpStatusCode.BadRequest
-                && await GetSeriesAsync(request.TmdbId, request.TvdbId, ct) is { } existing)
-                return existing;
-
-            await IntegrationHttp.EnsureSuccessAsync(response, Name, ct);
-        }
-
-        var created = await response.Content.ReadFromJsonAsync<JsonObject>(IntegrationHttp.Web, ct);
-        if (created is null)
-            return null;
-
-        var title = ToTitle(created);
-
-        // Sonarr loads the episode list after the add; an import before that has nothing to link to.
+    /// <summary>Sonarr loads the episode list after an add; an import before that has nothing to link to.</summary>
+    private async Task WaitForEpisodeListAsync(int seriesId, CancellationToken ct)
+    {
         var deadline = DateTime.UtcNow + EpisodeListWait;
         while (DateTime.UtcNow < deadline)
         {
-            var episodes = await SendAsync<JsonArray>(HttpMethod.Get, $"api/v3/episode?seriesId={title.Id}", null, ct);
+            var episodes = await SendAsync<JsonArray>(HttpMethod.Get, $"api/v3/episode?seriesId={seriesId}", null, ct);
             if (episodes is { Count: > 0 })
-                break;
+                return;
             await Task.Delay(TimeSpan.FromSeconds(2), ct);
         }
-
-        return title;
     }
 
     public async Task<ArrEpisode?> GetEpisodeAsync(int seriesId, int season, int episode, CancellationToken ct)
@@ -299,14 +288,7 @@ public sealed class SonarrClient(IHttpClientFactory httpFactory, IOptionsMonitor
     /// <summary>Lookup by tvdb:, then tmdb:, then title (older Sonarr versions don't know "tmdb:").</summary>
     private async Task<JsonObject?> LookUpAsync(ArrAddRequest request, CancellationToken ct)
     {
-        var terms = new List<string>();
-        if (request.TvdbId is > 0)
-            terms.Add($"tvdb:{request.TvdbId}");
-        terms.Add($"tmdb:{request.TmdbId}");
-        if (!string.IsNullOrWhiteSpace(request.Title))
-            terms.Add(request.Title);
-
-        foreach (var term in terms)
+        foreach (var term in LookupTerms(request))
         {
             var results = await SendAsync<JsonArray>(HttpMethod.Get,
                 $"api/v3/series/lookup?term={Uri.EscapeDataString(term)}", null, ct) ?? [];
@@ -317,6 +299,15 @@ public sealed class SonarrClient(IHttpClientFactory httpFactory, IOptionsMonitor
         }
 
         return null;
+    }
+
+    private static IEnumerable<string> LookupTerms(ArrAddRequest request)
+    {
+        if (request.TvdbId is > 0)
+            yield return $"tvdb:{request.TvdbId}";
+        yield return $"tmdb:{request.TmdbId}";
+        if (!string.IsNullOrWhiteSpace(request.Title))
+            yield return request.Title;
     }
 
     private static ArrTitle ToTitle(JsonObject s) => new(Int(s["id"]) ?? 0, Int(s["tmdbId"]) ?? 0, Str(s["path"]) ?? string.Empty);

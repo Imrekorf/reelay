@@ -1,10 +1,11 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
+using System.Text;
 using Microsoft.Extensions.Options;
 using Reelay.Core.Infrastructure;
 using Reelay.Core.Options;
 using Reelay.Core.Services;
+using Reelay.Providers.Abstractions;
 
 namespace Reelay.Core.Engine.Validation;
 
@@ -102,7 +103,7 @@ public sealed class FfprobeValidator(
                 {
                     audioCodec ??= codec ?? "unknown";
                     var language = s.TryGetProperty("tags", out var tags) && tags.TryGetProperty("language", out var l) ? l.GetString() : null;
-                    var normalized = Languages.Normalize(language);
+                    var normalized = LanguageCodes.Normalize(language);
                     if (!audioLanguages.Contains(normalized))
                         audioLanguages.Add(normalized);
                 }

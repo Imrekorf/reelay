@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Reelay.Core.Data;
 using Reelay.Core.Engine.Selection;
 using Reelay.Core.Entities;
+using Reelay.Core.Infrastructure;
 using Reelay.Core.Options;
 using Reelay.Core.Services;
 using Reelay.Providers.Abstractions;
@@ -294,7 +295,7 @@ public sealed class JobProcessor(
         {
             return await importer.ImportAsync(item, ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex.IsNotCancelledBy(ct))
         {
             logger.LogError(ex, "Import of job {Job} threw", item.Job.Id);
             return new ImportResult(false, null, $"{ex.GetType().Name}: {ex.Message}");

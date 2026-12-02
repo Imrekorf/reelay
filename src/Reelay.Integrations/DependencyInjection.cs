@@ -27,6 +27,25 @@ public static class DependencyInjection
     /// </summary>
     public static IServiceCollection AddReelayIntegrations(this IServiceCollection services, IConfiguration configuration)
     {
+        BindOptions(services, configuration);
+        AddHttpClients(services);
+        services.AddMemoryCache();
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddSingleton<ITmdbClient, TmdbClient>();
+        services.AddSingleton<IOmdbClient, OmdbClient>();
+        services.AddSingleton<IRadarrClient, RadarrClient>();
+        services.AddSingleton<ISonarrClient, SonarrClient>();
+        services.AddSingleton<IJellyfinClient, JellyfinClient>();
+        services.AddSingleton<IBazarrClient, BazarrClient>();
+        services.AddSingleton<IMetadataService, MetadataService>();
+        services.AddSingleton<ILibraryImporter, LibraryImporter>();
+        services.AddSingleton<IIntegrationHealth, IntegrationHealth>();
+        return services;
+    }
+
+    private static void BindOptions(IServiceCollection services, IConfiguration configuration)
+    {
         services.Configure<TmdbOptions>(configuration.GetSection(TmdbOptions.Section));
         services.Configure<OmdbOptions>(configuration.GetSection(OmdbOptions.Section));
         services.Configure<RadarrOptions>(configuration.GetSection(RadarrOptions.Section));
@@ -39,20 +58,22 @@ public static class DependencyInjection
         services.Configure<ImportOptions>(configuration.GetSection(ImportOptions.Section));
         services.Configure<SearchOptions>(configuration.GetSection(SearchOptions.Section));
         services.Configure<DownloaderOptions>(configuration.GetSection(DownloaderOptions.Section));
+    }
 
-        services.AddMemoryCache();
-        services.TryAddSingleton(TimeProvider.System);
-
-        // Base addresses and keys are applied per request from IOptionsMonitor (settings can change at runtime).
-        foreach (var name in new[]
-                 {
-                     IntegrationClients.Tmdb, IntegrationClients.Omdb, IntegrationClients.Radarr,
-                     IntegrationClients.Sonarr, IntegrationClients.Jellyfin, IntegrationClients.Bazarr,
-                 })
+    // Base addresses and keys are applied per request from IOptionsMonitor (settings can change at runtime).
+    private static void AddHttpClients(IServiceCollection services)
+    {
+        string[] names =
+        [
+            IntegrationClients.Tmdb, IntegrationClients.Omdb, IntegrationClients.Radarr,
+            IntegrationClients.Sonarr, IntegrationClients.Jellyfin, IntegrationClients.Bazarr,
+        ];
+        foreach (var name in names)
         {
             services.AddHttpClient(name, (sp, client) =>
                 {
                     var app = sp.GetRequiredService<IOptionsMonitor<AppOptions>>().CurrentValue;
+                    // Bazarr searches subtitles inside the request.
                     client.Timeout = TimeSpan.FromSeconds(name == IntegrationClients.Bazarr ? 300 : 60);
                     client.DefaultRequestHeaders.UserAgent.TryParseAdd($"{SafeProduct(app.Name)}/1.0");
                 })
@@ -62,26 +83,6 @@ public static class DependencyInjection
                     PooledConnectionLifetime = TimeSpan.FromMinutes(5),
                 });
         }
-
-        services.AddSingleton<ITmdbClient, TmdbClient>();
-        services.AddSingleton<IOmdbClient, OmdbClient>();
-        services.AddSingleton<IRadarrClient, RadarrClient>();
-        services.AddSingleton<ISonarrClient, SonarrClient>();
-        services.AddSingleton<IJellyfinClient, JellyfinClient>();
-        services.AddSingleton<IBazarrClient, BazarrClient>();
-
-        services.AddSingleton<IMetadataService>(sp => new MetadataService(
-            sp.GetRequiredService<ITmdbClient>(),
-            sp.GetRequiredService<IOmdbClient>(),
-            sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
-            sp.GetRequiredService<IOptionsMonitor<TmdbOptions>>(),
-            sp.GetRequiredService<IOptionsMonitor<SearchOptions>>(),
-            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<MetadataService>>(),
-            sp.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<ILibraryImporter, LibraryImporter>();
-        services.AddSingleton<IIntegrationHealth, IntegrationHealth>();
-
-        return services;
     }
 
     private static string SafeProduct(string? name)

@@ -193,48 +193,47 @@ public sealed class ReelayApiClient(HttpClient http)
         if (response.IsSuccessStatusCode) return;
 
         var status = (int)response.StatusCode;
-        string title = response.ReasonPhrase ?? response.StatusCode.ToString();
-        string? detail = null;
-        Dictionary<string, string[]>? errors = null;
-
-        var body = await response.Content.ReadAsStringAsync(ct);
-        if (!string.IsNullOrWhiteSpace(body))
-        {
-            try
-            {
-                using var doc = JsonDocument.Parse(body);
-                var root = doc.RootElement;
-                if (root.ValueKind == JsonValueKind.Object)
-                {
-                    if (TryGetString(root, "title", out var t)) title = t;
-                    if (TryGetString(root, "detail", out var d)) detail = d;
-                    if (TryGetProperty(root, "errors", out var e) && e.ValueKind == JsonValueKind.Object)
-                        errors = e.EnumerateObject().ToDictionary(
-                            p => p.Name,
-                            p => p.Value.ValueKind == JsonValueKind.Array
-                                ? p.Value.EnumerateArray().Select(v => v.ToString()).ToArray()
-                                : [p.Value.ToString()]);
-                }
-                else if (root.ValueKind == JsonValueKind.String)
-                {
-                    detail = root.GetString();
-                }
-            }
-            catch (JsonException)
-            {
-                detail = body.Length > 500 ? body[..500] : body;
-            }
-        }
-
-        detail ??= status switch
+        var problem = ParseProblem(await response.Content.ReadAsStringAsync(ct));
+        var detail = problem.Detail ?? status switch
         {
             401 => "Your session has expired. Please sign in again.",
             403 => "You are not allowed to do this.",
             _ => null,
         };
-
-        throw new ReelayApiException(status, title, detail, errors);
+        throw new ReelayApiException(status, problem.Title ?? response.ReasonPhrase ?? response.StatusCode.ToString(), detail, problem.Errors);
     }
+
+    private sealed record Problem(string? Title, string? Detail, Dictionary<string, string[]>? Errors);
+
+    /// <summary>ProblemDetails (with validation errors), a JSON string, or plain text.</summary>
+    private static Problem ParseProblem(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+            return new Problem(null, null, null);
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            return root.ValueKind switch
+            {
+                JsonValueKind.Object => new Problem(
+                    TryGetString(root, "title", out var title) ? title : null,
+                    TryGetString(root, "detail", out var detail) ? detail : null,
+                    TryGetProperty(root, "errors", out var errors) && errors.ValueKind == JsonValueKind.Object ? ReadErrors(errors) : null),
+                JsonValueKind.String => new Problem(null, root.GetString(), null),
+                _ => new Problem(null, null, null),
+            };
+        }
+        catch (JsonException)
+        {
+            return new Problem(null, body.Length > 500 ? body[..500] : body, null);
+        }
+    }
+
+    private static Dictionary<string, string[]> ReadErrors(JsonElement errors) =>
+        errors.EnumerateObject().ToDictionary(
+            p => p.Name,
+            p => p.Value.ValueKind == JsonValueKind.Array ? p.Value.EnumerateArray().Select(v => v.ToString()).ToArray() : [p.Value.ToString()]);
 
     private static bool TryGetProperty(JsonElement element, string name, out JsonElement value)
     {

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Formatters;
 using Reelay.Api.Infrastructure;
 using Reelay.Api.Options;
 using Reelay.Api.Services;
@@ -14,7 +16,7 @@ public static class HttpSetup
     {
         var api = ApiOptionsFrom(configuration);
 
-        services.AddControllers().AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+        services.AddControllers(UseJsonOnly).AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         services.AddProblemDetails();
         services.AddExceptionHandler<ProblemExceptionHandler>();
         services.AddScoped<SettingsService>();
@@ -61,5 +63,13 @@ public static class HttpSetup
         foreach (var proxy in knownProxies)
             if (IPAddress.TryParse(proxy, out var address))
                 options.KnownProxies.Add(address);
+    }
+
+    /// <summary>application/json only (no endpoint returns plain strings); keeps the OpenAPI responses to one media type.</summary>
+    private static void UseJsonOnly(MvcOptions options)
+    {
+        options.OutputFormatters.RemoveType<StringOutputFormatter>();
+        foreach (var json in options.OutputFormatters.OfType<SystemTextJsonOutputFormatter>())
+            json.SupportedMediaTypes.Remove("text/json");
     }
 }

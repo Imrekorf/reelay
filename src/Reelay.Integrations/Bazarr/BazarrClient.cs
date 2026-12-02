@@ -45,8 +45,7 @@ public sealed class BazarrClient(
                     return;
             }
 
-            await PatchAsync($"api/movies?radarrid={radarrMovieId}&action=sync", token);
-            await PatchAsync($"api/movies?radarrid={radarrMovieId}&action=search-missing", token);
+            await SyncAndSearchAsync($"api/movies?radarrid={radarrMovieId}", token);
         }, ct);
 
     public Task<bool> SearchEpisodeAsync(int sonarrSeriesId, int sonarrEpisodeId, int? sonarrEpisodeFileId, CancellationToken ct) =>
@@ -64,8 +63,7 @@ public sealed class BazarrClient(
                     return;
             }
 
-            await PatchAsync($"api/series?seriesid={sonarrSeriesId}&action=sync", token);
-            await PatchAsync($"api/series?seriesid={sonarrSeriesId}&action=search-missing", token);
+            await SyncAndSearchAsync($"api/series?seriesid={sonarrSeriesId}", token);
         }, ct);
 
     public async Task<string?> GetVersionAsync(CancellationToken ct)
@@ -118,6 +116,12 @@ public sealed class BazarrClient(
         // 200 but nothing done ("No episode found…", "Nothing to do"): Bazarr hasn't synced the item yet.
         logger.LogDebug("Bazarr webhook {Path}: {Message}; falling back to sync + search.", path, message);
         return false;
+    }
+
+    private async Task SyncAndSearchAsync(string itemQuery, CancellationToken ct)
+    {
+        await PatchAsync($"{itemQuery}&action=sync", ct);
+        await PatchAsync($"{itemQuery}&action=search-missing", ct);
     }
 
     private async Task PatchAsync(string pathAndQuery, CancellationToken ct)

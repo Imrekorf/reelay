@@ -98,9 +98,17 @@ public class UrlTests
 
     [Theory]
     [InlineData("English", "en")]
+    [InlineData("en-US", "en")]
+    [InlineData("dut", "nl")]
+    [InlineData("nld", "nl")]
     [InlineData("Original audio", null)]
+    [InlineData("not a language at all", null)]
     [InlineData(null, null)]
     public void Audio_labels_map_to_iso_code_or_null(string? label, string? expected) => Assert.Equal(expected, LanguageCodes.ToIsoCode(label));
+
+    [Fact]
+    public void Language_lists_split_normalise_and_dedupe() =>
+        Assert.Equal(["en", "de", "nl"], LanguageCodes.NormalizeList(["eng, de", "en", "dut"]));
 }
 
 public class VixSrcTests

@@ -14,7 +14,7 @@ public sealed class MediaController(MediaDetailsService media) : ReelayControlle
     /// <summary>Details with seasons/episodes and provider availability (comma separated <paramref name="providers"/> filter).</summary>
     [HttpGet]
     [ProducesResponseType<MediaDetailsDto>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<MediaDetailsDto>> Get(
         string kind, int tmdbId, [FromQuery] string? providers, [FromQuery] int? season, [FromQuery] int? episode,
@@ -26,7 +26,7 @@ public sealed class MediaController(MediaDetailsService media) : ReelayControlle
     /// <summary>Full resolve on the selected providers ("Check sources"); results are cached.</summary>
     [HttpGet("sources")]
     [ProducesResponseType<IReadOnlyList<SourceAvailabilityDto>>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<SourceAvailabilityDto>>> Sources(
         string kind, int tmdbId, [FromQuery] int? season, [FromQuery] int? episode, [FromQuery] string? providers,

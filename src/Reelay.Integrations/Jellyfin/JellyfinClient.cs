@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Reelay.Core.Infrastructure;
 using Reelay.Core.Options;
 using Reelay.Integrations.Http;
 using Reelay.Integrations.Library;
@@ -62,7 +63,7 @@ public sealed class JellyfinClient(
             logger.LogInformation("Started a Jellyfin library refresh.");
             return true;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex.IsNotCancelledBy(ct))
         {
             logger.LogWarning("Could not notify Jellyfin: {Reason}", IntegrationHttp.Describe(ex));
             return false;

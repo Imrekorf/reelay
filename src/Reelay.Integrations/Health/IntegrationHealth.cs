@@ -1,7 +1,8 @@
-using System.Diagnostics;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
+using Reelay.Core.Infrastructure;
 using Reelay.Core.Options;
 using Reelay.Core.Services;
 using Reelay.Integrations.Arr;
@@ -51,6 +52,8 @@ public sealed class IntegrationHealth(
             Tool("ffmpeg", d.FfmpegPath, "-version", cancellationToken),
             Tool("ffprobe", d.FfprobePath, "-version", cancellationToken),
         };
+        if (!string.IsNullOrWhiteSpace(d.ExternalDownloader))
+            checks = [.. checks, Tool("aria2c", d.Aria2cPath, "--version", cancellationToken)];
 
         return await Task.WhenAll(checks);
     }
@@ -61,7 +64,7 @@ public sealed class IntegrationHealth(
         // A tiny, always-present title; a wrong key answers {"Response":"False","Error":"Invalid API key!"}.
         var uri = IntegrationHttp.Combine(o.BaseUrl, IntegrationHttp.BuildQuery(("i", "tt0000001"), ("apikey", o.ApiKey)));
         using var response = await httpFactory.CreateClient(IntegrationClients.Omdb).GetAsync(uri, ct);
-        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
             throw new IntegrationException("API key rejected");
         await IntegrationHttp.EnsureSuccessAsync(response, "OMDb", ct);
         var json = await response.Content.ReadFromJsonAsync<JsonObject>(ct);
@@ -100,48 +103,19 @@ public sealed class IntegrationHealth(
         if (string.IsNullOrWhiteSpace(path))
             return new IntegrationStatus(name, false, false, "No path configured");
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(CheckTimeout);
-        Process? process = null;
-        try
-        {
-            process = Process.Start(new ProcessStartInfo(path, versionArgument)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            });
-            if (process is null)
-                return new IntegrationStatus(name, true, false, $"Could not start {path}");
+        string? stdout = null, stderr = null;
+        var run = await ProcessRunner.RunAsync(path, [versionArgument],
+            line => stdout ??= NullIfBlank(line), line => stderr ??= NullIfBlank(line), CheckTimeout, ct);
 
-            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
-            await process.WaitForExitAsync(timeout.Token);
-            var output = (await stdout).Trim();
-            if (output.Length == 0)
-                output = (await stderr).Trim();
-
-            var firstLine = output.Split('\n', 2)[0].Trim();
-            return process.ExitCode == 0
-                ? new IntegrationStatus(name, true, true, firstLine.Length == 0 ? "OK" : IntegrationHttp.Truncate(firstLine, 120))
-                : new IntegrationStatus(name, true, false, $"Exit code {process.ExitCode}: {IntegrationHttp.Truncate(firstLine, 120)}");
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        var firstLine = IntegrationHttp.Truncate(stdout ?? stderr ?? string.Empty, 120);
+        return run switch
         {
-            return new IntegrationStatus(name, true, false, $"{path} did not answer within {CheckTimeout.TotalSeconds:0}s");
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
-        {
-            return new IntegrationStatus(name, true, false, $"{path} not found or not executable: {ex.Message}");
-        }
-        finally
-        {
-            if (process is { HasExited: false })
-            {
-                try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            }
-            process?.Dispose();
-        }
+            { StartError: { } error } => new IntegrationStatus(name, true, false, $"Not found or not executable. {error}"),
+            { TimedOut: true } => new IntegrationStatus(name, true, false, $"{path} did not answer within {CheckTimeout.TotalSeconds:0}s"),
+            { ExitCode: 0 } => new IntegrationStatus(name, true, true, firstLine.Length == 0 ? "OK" : firstLine),
+            _ => new IntegrationStatus(name, true, false, $"Exit code {run.ExitCode}: {firstLine}"),
+        };
     }
+
+    private static string? NullIfBlank(string line) => string.IsNullOrWhiteSpace(line) ? null : line.Trim();
 }
