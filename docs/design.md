@@ -241,6 +241,13 @@ downloaded with the same headers and converted to SRT with ffmpeg. `ffprobe` val
 × TMDB runtime, has video and audio). Signed URL expired (HTTP 403/410 mid-download) → re-resolve the same
 provider once before falling back.
 
+## TODO
+
+- [ ] Faster plain MP4 downloads (vidlink). yt-dlp's native downloader uses one connection for a non-fragmented
+  file; aria2c was removed because its gain was never measured. First compare one vidlink MP4 with yt-dlp and with
+  `aria2c -x16`. If more connections help, download in parallel byte ranges in Reelay (HttpClient) and remux with
+  ffmpeg.
+
 ## Future: Seerr
 
 `MediaRequest.Source` already has `Seerr`, and `RequestService.CreateAsync` is the single entry point a
