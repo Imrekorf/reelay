@@ -98,6 +98,9 @@ public static class LanguageCodes
         return cleaned;
     }
 
+    /// <summary>ISO 639-1 code for a language label or code; null when it doesn't map to one ("Original audio").</summary>
+    public static string? ToIsoCode(string? label) => Normalize(label) is { Length: 2 } code ? code : null;
+
     private static Dictionary<string, string> BuildLookup()
     {
         var lookup = new Dictionary<string, string>(StringComparer.Ordinal);

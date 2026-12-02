@@ -54,6 +54,9 @@ public sealed record ResolvedStream
 
     public IReadOnlyList<SubtitleTrack> Subtitles { get; init; } = [];
 
+    /// <summary>ISO 639-1 code of the (default) audio track when known; lets the engine prefer Downloader:PreferredAudioLanguages.</summary>
+    public string? AudioLanguage { get; init; }
+
     // <summary>When signed URLs stop working, if known.</summary>
     public DateTimeOffset? ExpiresAt { get; init; }
 

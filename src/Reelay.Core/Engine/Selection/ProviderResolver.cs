@@ -67,20 +67,3 @@ public sealed class ProviderResolver(IProviderRegistry registry, ILogger<Provide
         At = at,
     };
 }
-
-public static class StreamChooser
-{
-    /// <summary>
-    /// Streams worth trying, best first: those with height ≥ <paramref name="minHeight"/> or unknown height in
-    /// provider order, then (when <paramref name="acceptLower"/>) the lower ones, tallest first.
-    /// </summary>
-    public static IReadOnlyList<ResolvedStream> Order(IReadOnlyList<ResolvedStream> streams, int minHeight, bool acceptLower)
-    {
-        var good = streams.Where(s => s.Height is null || s.Height >= minHeight);
-        var lower = acceptLower ? streams.Where(s => s.Height < minHeight).OrderByDescending(s => s.Height) : Enumerable.Empty<ResolvedStream>();
-        return good.Concat(lower).ToList();
-    }
-
-    public static ResolvedStream? Choose(IReadOnlyList<ResolvedStream> streams, int minHeight, bool acceptLower) =>
-        Order(streams, minHeight, acceptLower).FirstOrDefault();
-}

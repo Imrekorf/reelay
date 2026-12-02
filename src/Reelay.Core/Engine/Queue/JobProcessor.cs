@@ -29,6 +29,7 @@ public sealed class JobProcessor(
     SourceCacheStore sourceCache,
     RequestStatusUpdater statusUpdater,
     StagingArea staging,
+    StreamChooser chooser,
     IServiceScopeFactory scopeFactory,
     IOptionsMonitor<SelectionOptions> selectionOptions,
     IOptionsMonitor<QueueOptions> queueOptions,
@@ -120,8 +121,7 @@ public sealed class JobProcessor(
 
     private IEnumerable<ResolvedStream> StreamsToTry(ResolvedCandidate candidate)
     {
-        var o = selectionOptions.CurrentValue;
-        return StreamChooser.Order(candidate.Result.Streams, o.MinHeight, o.AcceptLowerQuality)
+        return chooser.Order(candidate.Result.Streams)
             .Where(s => !ReferenceEquals(s, candidate.Stream))
             .Prepend(candidate.Stream);
     }

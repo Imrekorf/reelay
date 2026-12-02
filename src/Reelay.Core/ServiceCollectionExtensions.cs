@@ -48,6 +48,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<RequestStatusUpdater>();
         services.TryAddSingleton<ProviderResolver>();
         services.TryAddSingleton<HedgedResolver>();
+        services.TryAddSingleton<StreamChooser>();
         services.TryAddSingleton<LookAheadRunner>();
         services.TryAddSingleton<StagingArea>();
         services.TryAddSingleton<SubtitleFetcher>();

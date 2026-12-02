@@ -45,6 +45,7 @@ public sealed class HedgedResolver(
     IAttemptRecorder recorder,
     SourceCacheStore sourceCache,
     IOptionsMonitor<SelectionOptions> options,
+    StreamChooser chooser,
     TimeProvider time,
     ILogger<HedgedResolver> logger)
 {
@@ -114,8 +115,7 @@ public sealed class HedgedResolver(
     {
         if (r.Cancelled || r.Result.Outcome != ResolveOutcome.Success)
             return null;
-        var o = options.CurrentValue;
-        return StreamChooser.Choose(r.Result.Streams, o.MinHeight, o.AcceptLowerQuality);
+        return chooser.Choose(r.Result.Streams);
     }
 
     public async Task RecordAsync(ResolveSession session, TimedResolve r, ResolvedStream? chosen, string? detailPrefix = null)

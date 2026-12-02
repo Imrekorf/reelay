@@ -92,6 +92,7 @@ public sealed class VidrockProvider : EmbedProviderBase
             Headers = headers,
             Height = MediaUrls.GuessHeight(url),
             ExpiresAt = MediaUrls.FromUnixSeconds(MediaUrls.QueryParameter(url, "Expires")),
+            AudioLanguage = LanguageCodes.ToIsoCode(server.Language),
             Label = $"{server.Name} ({server.Language})",
         };
     }

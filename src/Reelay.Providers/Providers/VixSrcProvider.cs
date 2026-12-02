@@ -104,14 +104,19 @@ public sealed partial class VixSrcProvider : EmbedProviderBase
         return builder.Uri;
     }
 
-    private ResolvedStream ToStream(EmbedData data, ProviderContext context) => new()
+    private ResolvedStream ToStream(EmbedData data, ProviderContext context)
     {
-        Url = BuildPlaylistUrl(data, Setting(context, LanguageSetting)),
-        Format = StreamFormat.Hls,
-        Headers = SiteHeaders(context, BaseUrl(context)),
-        ExpiresAt = MediaUrls.FromUnixSeconds(data.Expires),
-        Label = Descriptor.Key,
-    };
+        var language = Setting(context, LanguageSetting);
+        return new()
+        {
+            Url = BuildPlaylistUrl(data, language),
+            Format = StreamFormat.Hls,
+            Headers = SiteHeaders(context, BaseUrl(context)),
+            AudioLanguage = LanguageCodes.ToIsoCode(language),
+            ExpiresAt = MediaUrls.FromUnixSeconds(data.Expires),
+            Label = Descriptor.Key,
+        };
+    }
 
     private static string? EmbedPath(ProviderHttpResponse api) => Json.String(Json.TryParse(api.Body), "src");
 

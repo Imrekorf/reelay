@@ -24,6 +24,7 @@ public sealed class SourceCheckService(
     SourceCacheStore cache,
     IOptionsMonitor<SearchOptions> searchOptions,
     IOptionsMonitor<SelectionOptions> selectionOptions,
+    StreamChooser chooser,
     TimeProvider time,
     ILogger<SourceCheckService> logger) : ISourceCheckService
 {
@@ -86,7 +87,7 @@ public sealed class SourceCheckService(
         var now = time.GetUtcNow();
         foreach (var r in results)
         {
-            var chosen = r.Result.Outcome == ResolveOutcome.Success ? StreamChooser.Choose(r.Result.Streams, o.MinHeight, true) : null;
+            var chosen = r.Result.Outcome == ResolveOutcome.Success ? chooser.Choose(r.Result.Streams, acceptLower: true) : null;
             await recorder.RecordAsync(ProviderResolver.ToAttempt(r, null, chosen, now)).ConfigureAwait(false);
         }
         await cache.UpsertAsync(results.Select(r => SourceCacheStore.FromResolve(r.ProviderKey, media, r.Result, now)).ToList()).ConfigureAwait(false);

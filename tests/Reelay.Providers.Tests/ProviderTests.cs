@@ -95,6 +95,12 @@ public class UrlTests
     [InlineData("Und", "und")]
     [InlineData(null, "und")]
     public void Languages_normalise_to_iso_639_1(string? label, string expected) => Assert.Equal(expected, LanguageCodes.Normalize(label));
+
+    [Theory]
+    [InlineData("English", "en")]
+    [InlineData("Original audio", null)]
+    [InlineData(null, null)]
+    public void Audio_labels_map_to_iso_code_or_null(string? label, string? expected) => Assert.Equal(expected, LanguageCodes.ToIsoCode(label));
 }
 
 public class VixSrcTests
