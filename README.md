@@ -1,7 +1,7 @@
 # Reelay
 
 Self-hosted media downloader: search a movie or show (TMDB/OMDb), pick episodes, and Reelay finds a stream
-with one of its providers, downloads it with yt-dlp (aria2c / native HLS) and hands the file to
+with one of its providers, downloads it with yt-dlp and hands the file to
 Radarr/Sonarr, so Jellyfin picks it up and Bazarr fetches subtitles.
 
 * `reelay-api`: ASP.NET Core backend: queue, providers, downloads, REST API. Runs on its own.
@@ -29,7 +29,7 @@ docker compose up -d --build
 ```
 
 The web UI listens on port 5021, the API on port 5020. The API image includes yt-dlp (with curl-cffi),
-aria2c, ffmpeg/ffprobe and curl-impersonate.
+ffmpeg/ffprobe and curl-impersonate.
 
 ## Configuration
 
@@ -81,9 +81,8 @@ fails.
 
 ## Downloads
 
-HLS streams use yt-dlp's native downloader with `Downloader:ConcurrentFragments` parallel segments. Plain
-MP4 files use aria2c with `Downloader:Aria2cConnections` connections (yt-dlp can't hand HLS to aria2c).
-Files are remuxed to `Downloader:Container`, checked with ffprobe, then imported:
+Downloads use yt-dlp's native downloader; HLS streams fetch `Downloader:ConcurrentFragments` segments in
+parallel. Files are remuxed to `Downloader:Container`, checked with ffprobe, then imported:
 
 * `Import:Mode = Arr` (default): through Radarr/Sonarr, with a direct move as fallback;
 * `Import:Mode = Direct`: moved into the library, and Jellyfin is notified.
@@ -98,4 +97,4 @@ dotnet run --project src/Reelay.Web      # always needs Oidc:Authority/ClientId 
 dotnet build src/Reelay.Api -p:OpenApiGenerateDocuments=true   # regenerate docs/openapi.json
 ```
 
-Requires the .NET 10 SDK, plus yt-dlp, ffmpeg and aria2c on PATH to actually download.
+Requires the .NET 10 SDK, plus yt-dlp and ffmpeg on PATH to actually download.

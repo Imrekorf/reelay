@@ -5,21 +5,6 @@ using Reelay.Providers.Abstractions;
 
 namespace Reelay.Core.Engine.Download;
 
-/// <summary>
-/// How yt-dlp transfers the media. HLS is always fragment-parallel through yt-dlp's native downloader:
-/// yt-dlp (2026.11) no longer delegates HLS fragments to aria2c (Aria2cFD supports http/https/ftp only).
-/// </summary>
-public enum TransferMode
-{
-    Native,
-
-    /// <summary>aria2c for plain files (multi-connection), native for HLS.</summary>
-    Aria2c,
-
-    /// <summary>Another yt-dlp external downloader named in Downloader:ExternalDownloader.</summary>
-    External,
-}
-
 /// <summary>Builds the yt-dlp argument list (every element is one argv entry; no shell).</summary>
 public static class YtDlpArguments
 {
@@ -33,11 +18,11 @@ public static class YtDlpArguments
         "%(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|" +
         "%(progress.speed)s|%(progress.eta)s|%(progress.fragment_index)s|%(progress.fragment_count)s";
 
-    public static List<string> Build(DownloadSpec spec, DownloaderOptions options, TransferMode mode)
+    public static List<string> Build(DownloadSpec spec, DownloaderOptions options)
     {
         var args = new List<string>();
         args.AddRange(OutputAndProgress(spec));
-        args.AddRange(Transfer(options, mode));
+        args.AddRange(Transfer(options));
         args.AddRange(FormatAndContainer(options));
         args.AddRange(StreamSpecific(spec));
         args.AddRange(SplitExtra(options.ExtraArguments));
@@ -66,7 +51,7 @@ public static class YtDlpArguments
         "--output", Path.Combine(spec.OutputDirectory, spec.FileNameWithoutExtension + ".%(ext)s"),
     ];
 
-    private static IEnumerable<string> Transfer(DownloaderOptions o, TransferMode mode)
+    private static IEnumerable<string> Transfer(DownloaderOptions o)
     {
         var args = new List<string>
         {
@@ -78,30 +63,11 @@ public static class YtDlpArguments
             "--retry-sleep", "fragment:exp=1:30",
         };
 
-        switch (mode)
-        {
-            case TransferMode.Aria2c:
-                args.AddRange(["--downloader", o.Aria2cPath, "--downloader-args", "aria2c:" + Aria2cArguments(o)]);
-                break;
-            case TransferMode.External:
-                args.AddRange(["--downloader", o.ExternalDownloader!.Trim()]);
-                break;
-        }
-
         // ffmpeg as HLS downloader is sequential; it only remuxes afterwards.
         args.AddRange(["--downloader", "m3u8:native"]);
         if (!string.IsNullOrWhiteSpace(o.FfmpegPath))
             args.AddRange(["--ffmpeg-location", o.FfmpegPath]);
         return args;
-    }
-
-    /// <summary>yt-dlp already forwards the stream headers to aria2c as --header.</summary>
-    public static string Aria2cArguments(DownloaderOptions o)
-    {
-        var connections = Invariant(Math.Clamp(o.Aria2cConnections, 1, 16));
-        var args = $"-x {connections} -s {connections} -j {connections} -k 1M --file-allocation=none " +
-                   $"--summary-interval=1 --console-log-level=warn --max-tries={Invariant(Math.Max(1, o.Retries))} --retry-wait=2";
-        return string.IsNullOrWhiteSpace(o.Aria2cArgs) ? args : $"{args} {o.Aria2cArgs.Trim()}";
     }
 
     private static IEnumerable<string> FormatAndContainer(DownloaderOptions o)

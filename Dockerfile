@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 #
 # Two images from one file:
-#   docker build --target api -t reelay-api .   backend: REST API + download worker (yt-dlp, aria2c, ffmpeg, curl-impersonate)
+#   docker build --target api -t reelay-api .   backend: REST API + download worker (yt-dlp, ffmpeg, curl-impersonate)
 #   docker build --target web -t reelay-web .   Blazor front-end (talks to the API over HTTP only)
 #
 # Tool versions are build args so they can be bumped without editing the file.
@@ -41,7 +41,7 @@ ARG TARGETARCH
 
 # yt-dlp with curl_cffi (needed for --impersonate) in a venv; python is the only extra runtime.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 python3-venv ca-certificates curl aria2 \
+ && apt-get install -y --no-install-recommends python3 python3-venv ca-certificates curl \
  && python3 -m venv /opt/yt-dlp \
  && /opt/yt-dlp/bin/pip install --no-cache-dir "yt-dlp[default,curl-cffi]==${YTDLP_VERSION}" \
  && ln -s /opt/yt-dlp/bin/yt-dlp /usr/local/bin/yt-dlp \
@@ -53,7 +53,7 @@ RUN apt-get update \
 COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
 
 # Fail the build early when a tool can't start.
-RUN yt-dlp --version && aria2c --version >/dev/null && ffmpeg -version >/dev/null && ffprobe -version >/dev/null \
+RUN yt-dlp --version && ffmpeg -version >/dev/null && ffprobe -version >/dev/null \
  && curl-impersonate --version >/dev/null
 
 WORKDIR /app
@@ -63,8 +63,6 @@ ENV ASPNETCORE_HTTP_PORTS=8080 \
     Library__RootPath=/media \
     Providers__PluginDirectory=/plugins \
     Downloader__YtDlpPath=yt-dlp \
-    Downloader__ExternalDownloader=aria2c \
-    Downloader__Aria2cPath=aria2c \
     Downloader__FfmpegPath=/usr/local/bin/ffmpeg \
     Downloader__FfprobePath=/usr/local/bin/ffprobe \
     Http__ImpersonateBinary=curl-impersonate \

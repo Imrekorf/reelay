@@ -52,7 +52,6 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<LookAheadRunner>();
         services.TryAddSingleton<StagingArea>();
         services.TryAddSingleton<SubtitleFetcher>();
-        services.TryAddSingleton<TransferModeSelector>();
         services.TryAddSingleton<IMediaDownloader, YtDlpDownloader>();
         services.TryAddSingleton<IMediaValidator, FfprobeValidator>();
 

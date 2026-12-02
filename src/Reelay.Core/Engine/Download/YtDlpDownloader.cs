@@ -10,7 +10,6 @@ namespace Reelay.Core.Engine.Download;
 /// <summary><see cref="IMediaDownloader"/> running yt-dlp as a child process, plus provider subtitles.</summary>
 public sealed class YtDlpDownloader(
     IOptionsMonitor<DownloaderOptions> options,
-    TransferModeSelector modeSelector,
     SubtitleFetcher subtitles,
     TimeProvider time,
     ILogger<YtDlpDownloader> logger) : IMediaDownloader
@@ -31,8 +30,7 @@ public sealed class YtDlpDownloader(
         if (!HasFreeSpace(spec.OutputDirectory, o.MinimumFreeSpaceGb, out var spaceDetail))
             return Fail(DownloadFailure.DiskFull, 0, stopwatch.Elapsed, spaceDetail);
 
-        var mode = modeSelector.Select(spec.Stream, o);
-        logger.LogInformation("yt-dlp ({Mode}) {Url} → {Dir}", mode, spec.Stream.Url.GetLeftPart(UriPartial.Path), spec.OutputDirectory);
+        logger.LogInformation("yt-dlp {Url} → {Dir}", spec.Stream.Url.GetLeftPart(UriPartial.Path), spec.OutputDirectory);
 
         var parser = new YtDlpProgressParser();
         var diagnostics = new BoundedLines(200);
@@ -41,13 +39,11 @@ public sealed class YtDlpDownloader(
         {
             run = await ProcessRunner.RunAsync(
                 o.YtDlpPath,
-                YtDlpArguments.Build(spec, o, mode),
+                YtDlpArguments.Build(spec, o),
                 line =>
                 {
                     if (parser.Parse(line) is { } p)
                         progress?.Report(p);
-                    else if (YtDlpFailureClassifier.IsDiagnostic(line))
-                        diagnostics.Add(line);
                 },
                 diagnostics.Add,
                 TimeSpan.FromMinutes(Math.Max(1, o.TimeoutMinutes)),

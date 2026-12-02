@@ -9,8 +9,8 @@ using Reelay.Providers.Abstractions;
 namespace Reelay.Engine.Tests;
 
 /// <summary>
-/// Opt-in: runs the real yt-dlp/aria2c/ffmpeg against local test media. Set REELAY_IT_BIN (folder with yt-dlp,
-/// ffmpeg, ffprobe, aria2c) and REELAY_IT_BASE (e.g. http://127.0.0.1:18741 serving hls/index.m3u8 and movie.mp4).
+/// Opt-in: runs the real yt-dlp/ffmpeg against local test media. Set REELAY_IT_BIN (folder with yt-dlp,
+/// ffmpeg, ffprobe) and REELAY_IT_BASE (e.g. http://127.0.0.1:18741 serving hls/index.m3u8 and movie.mp4).
 /// </summary>
 public class RealToolsTests
 {
@@ -18,10 +18,9 @@ public class RealToolsTests
     private static readonly string? Base = Environment.GetEnvironmentVariable("REELAY_IT_BASE");
 
     [Theory]
-    [InlineData("hls/index.m3u8", "aria2c")]
-    [InlineData("movie.mp4", "aria2c")]
-    [InlineData("movie.mp4", "")]
-    public async Task Downloads_and_validates_local_media(string path, string externalDownloader)
+    [InlineData("hls/index.m3u8")]
+    [InlineData("movie.mp4")]
+    public async Task Downloads_and_validates_local_media(string path)
     {
         if (Bin is null || Base is null)
             return;
@@ -29,10 +28,10 @@ public class RealToolsTests
         var o = new DownloaderOptions
         {
             YtDlpPath = Path.Combine(Bin, "yt-dlp"), FfmpegPath = Path.Combine(Bin, "ffmpeg"), FfprobePath = Path.Combine(Bin, "ffprobe"),
-            Aria2cPath = Path.Combine(Bin, "aria2c"), ExternalDownloader = externalDownloader, MinimumFreeSpaceGb = 0, SubtitleLanguages = [],
+            MinimumFreeSpaceGb = 0, SubtitleLanguages = [],
         };
         var monitor = new StaticMonitor<DownloaderOptions>(o);
-        var downloader = new YtDlpDownloader(monitor, new TransferModeSelector(NullLogger<TransferModeSelector>.Instance),
+        var downloader = new YtDlpDownloader(monitor,
             new SubtitleFetcher(null!, monitor, NullLogger<SubtitleFetcher>.Instance), TimeProvider.System, NullLogger<YtDlpDownloader>.Instance);
         var dir = Path.Combine(Path.GetTempPath(), "reelay-it", Guid.NewGuid().ToString("N"));
         var reports = new List<DownloadProgress>();

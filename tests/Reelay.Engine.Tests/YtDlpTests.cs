@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging.Abstractions;
 using Reelay.Core.Engine.Download;
 using Reelay.Core.Engine.Validation;
 using Reelay.Core.Options;
@@ -27,7 +26,7 @@ public class YtDlpTests
     public void Native_arguments_force_parallel_hls_and_remux()
     {
         var o = new DownloaderOptions { ConcurrentFragments = 12, Retries = 4, FragmentRetries = 9, FfmpegPath = "/opt/ffmpeg", Container = "MKV", ExtraArguments = "--limit-rate \"5 M\"" };
-        var args = YtDlpArguments.Build(Spec(), o, TransferMode.Native);
+        var args = YtDlpArguments.Build(Spec(), o);
 
         Assert.Equal("m3u8:native", ValueAfter(args, "--downloader"));
         Assert.Single(args, "--downloader");
@@ -51,38 +50,16 @@ public class YtDlpTests
     public void Only_the_streams_own_headers_are_sent()
     {
         var spec = Spec() with { Stream = Spec().Stream with { Headers = new Dictionary<string, string> { ["User-Agent"] = "okhttp/4.12.0" } } };
-        var args = YtDlpArguments.Build(spec, new DownloaderOptions(), TransferMode.Aria2c);
+        var args = YtDlpArguments.Build(spec, new DownloaderOptions());
         Assert.Equal("User-Agent:okhttp/4.12.0", ValueAfter(args, "--add-header"));
         Assert.Single(args, "--add-header");
         Assert.DoesNotContain(args, a => a.Contains("Referer", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
-    public void Aria2c_arguments_use_aria2c_for_files_and_keep_hls_native()
+    public void Impersonation_is_passed_to_ytdlp()
     {
-        var o = new DownloaderOptions { Aria2cPath = "/usr/bin/aria2c", Aria2cConnections = 8, Retries = 3, Aria2cArgs = "--lowest-speed-limit=50K" };
-        var args = YtDlpArguments.Build(Spec(), o, TransferMode.Aria2c);
-
-        Assert.Equal("/usr/bin/aria2c", ValueAfter(args, "--downloader"));
-        Assert.Equal("m3u8:native", ValueAfter(args, "--downloader", 1));
-        Assert.Equal(
-            "aria2c:-x 8 -s 8 -j 8 -k 1M --file-allocation=none --summary-interval=1 --console-log-level=warn --max-tries=3 --retry-wait=2 --lowest-speed-limit=50K",
-            ValueAfter(args, "--downloader-args"));
-        Assert.Contains("--concurrent-fragments", args);
-    }
-
-    [Fact]
-    public void Transfer_mode_falls_back_to_native_for_impersonation_missing_binary_or_empty_option()
-    {
-        var selector = new TransferModeSelector(NullLogger<TransferModeSelector>.Instance);
-        var shell = OperatingSystem.IsWindows() ? "cmd" : "sh"; // exists on PATH
-        Assert.Equal(TransferMode.Aria2c, selector.Select(Spec().Stream, new DownloaderOptions { Aria2cPath = shell }));
-        Assert.Equal(TransferMode.Native, selector.Select(Spec("chrome").Stream, new DownloaderOptions { Aria2cPath = shell }));
-        Assert.Equal(TransferMode.Native, selector.Select(Spec().Stream, new DownloaderOptions { Aria2cPath = "/nonexistent/aria2c" }));
-        Assert.Equal(TransferMode.Native, selector.Select(Spec().Stream, new DownloaderOptions { ExternalDownloader = "" }));
-        Assert.Equal(TransferMode.External, selector.Select(Spec().Stream, new DownloaderOptions { ExternalDownloader = "axel" }));
-
-        var args = YtDlpArguments.Build(Spec("chrome"), new DownloaderOptions(), TransferMode.Native);
+        var args = YtDlpArguments.Build(Spec("chrome"), new DownloaderOptions());
         Assert.Equal("chrome", ValueAfter(args, "--impersonate"));
     }
 
@@ -122,25 +99,6 @@ public class YtDlpTests
         Assert.Equal(TimeSpan.FromSeconds(3), new YtDlpProgressParser().Parse("[reelay] downloading|5|10|NA|1|3|NA|NA")!.Eta);
     }
 
-    [Fact]
-    public void Parses_aria2c_readout_passed_through_by_ytdlp()
-    {
-        // Captured from yt-dlp + aria2c 1.37.0 downloading a 20 MB MP4.
-        var p = new YtDlpProgressParser();
-        var a = p.Parse("[#1bf452 6.2MiB/19MiB(32%) CN:16 DL:3.0MiB ETA:4s]")!;
-        Assert.Equal(0.32, a.Fraction, 6);
-        Assert.Equal((long)(6.2 * 1024 * 1024), a.DownloadedBytes);
-        Assert.Equal(19L * 1024 * 1024, a.TotalBytes);
-        Assert.Equal(3.0 * 1024 * 1024, a.BytesPerSecond!.Value, 0);
-        Assert.Equal(TimeSpan.FromSeconds(4), a.Eta);
-        var b = p.Parse("[#ab9ab0 18MiB/19MiB(94%) CN:3 DL:4.5MiB]")!;
-        Assert.Equal(0.94, b.Fraction, 6);
-        Assert.Null(b.Eta);
-        Assert.Equal(1, p.Parse("[reelay] finished|20523324|20523324|NA|4981534.749046472|NA|NA|NA")!.Fraction);
-        Assert.Equal(TimeSpan.FromSeconds(90), YtDlpProgressParser.ParseEta("1m30s"));
-        Assert.Null(p.Parse("FILE: /staging/abc/./abc.mp4.part"));
-    }
-
     public static TheoryData<string[], double, DownloadFailure> RealFailures => new()
     {
         { ["ERROR: [generic] index: Unable to download webpage: HTTP Error 403: Forbidden (caused by <HTTPError 403: Forbidden>)"], 0, DownloadFailure.Blocked },
@@ -151,10 +109,6 @@ public class YtDlpTests
         // fragments refused mid-download: the signed URL expired
         { ["ERROR: [download] Got error: HTTP Error 403: Forbidden. Giving up after 1 retries", "ERROR: fragment 7 not found, unable to continue"], 0.4, DownloadFailure.Expired },
         { ["ERROR: Unable to download video: [Errno 28] No space left on device"], 0.5, DownloadFailure.DiskFull },
-        // aria2c reports on stdout, yt-dlp only its exit code on stderr
-        { ["  -> [HttpSkipResponseCommand.cc:240] errorCode=22 The response status is not successful. status=403", "ERROR: aria2c exited with code 22"], 0, DownloadFailure.Blocked },
-        { ["ERROR: aria2c exited with code 3"], 0, DownloadFailure.NotFound },
-        { ["ERROR: aria2c exited with code 9"], 0.2, DownloadFailure.DiskFull },
         { ["ERROR: Postprocessing: Conversion failed!"], 1, DownloadFailure.ToolError },
     };
 
@@ -172,13 +126,6 @@ public class YtDlpTests
     {
         string[] lines = ["ERROR: [generic] index: Unable to download webpage: HTTP Error 403: Forbidden"];
         Assert.Equal(DownloadFailure.Expired, YtDlpFailureClassifier.Classify(lines, 0, Now.AddMinutes(-1), Now).Failure);
-    }
-
-    [Fact]
-    public void Aria2c_error_lines_are_kept_as_diagnostics()
-    {
-        Assert.True(YtDlpFailureClassifier.IsDiagnostic("Exception: [AbstractCommand.cc:351] errorCode=22 URI=http://127.0.0.1/once/movie.mp4"));
-        Assert.False(YtDlpFailureClassifier.IsDiagnostic("[download] Destination: /staging/abc.mp4"));
     }
 
     [Fact]

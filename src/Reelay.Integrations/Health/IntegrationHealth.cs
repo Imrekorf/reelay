@@ -52,8 +52,6 @@ public sealed class IntegrationHealth(
             Tool("ffmpeg", d.FfmpegPath, "-version", cancellationToken),
             Tool("ffprobe", d.FfprobePath, "-version", cancellationToken),
         };
-        if (!string.IsNullOrWhiteSpace(d.ExternalDownloader))
-            checks = [.. checks, Tool("aria2c", d.Aria2cPath, "--version", cancellationToken)];
 
         return await Task.WhenAll(checks);
     }
