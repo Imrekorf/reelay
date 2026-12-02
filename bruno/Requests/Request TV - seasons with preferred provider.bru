@@ -1,0 +1,32 @@
+meta {
+  name: Request TV - seasons with preferred provider
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/requests
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "kind": "Tv",
+    "tmdbId": {{tmdbTvId}},
+    "seasons": [
+      { "season": 1 },
+      { "season": 2, "episodes": [1, 2, 3] }
+    ],
+    "preferredProviderKey": "{{providerKey}}",
+    "allowedProviderKeys": ["vidlink", "vidsrc"]
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  Season 1 complete (aired episodes) and three episodes of season 2. Starts with the preferred provider; falls back to the allowed providers by score. Omit `seasons` for every aired episode.
+}

@@ -1,0 +1,27 @@
+meta {
+  name: Error - unknown provider
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/requests
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "kind": "Movie",
+    "tmdbId": {{tmdbMovieId}},
+    "preferredProviderKey": "does-not-exist"
+  }
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  Validation errors (unknown provider, no episodes selected, unknown TMDB id) are answered with 400 and a ProblemDetails body.
+}

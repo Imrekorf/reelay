@@ -1,0 +1,23 @@
+meta {
+  name: Error - invalid API key
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/me
+  body: none
+  auth: none
+}
+
+headers {
+  X-Api-Key: rly_not-a-valid-key
+}
+
+assert {
+  res.status: eq 401
+}
+
+docs {
+  Overrides the collection header with an unknown key.
+}

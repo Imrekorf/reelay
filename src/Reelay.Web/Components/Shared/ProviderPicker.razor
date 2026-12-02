@@ -1,0 +1,42 @@
+@if (Providers is null)
+{
+    <Loading Text="Loading providers…" />
+}
+else if (Providers.Count == 0)
+{
+    <p class="muted">No providers are enabled.</p>
+}
+else
+{
+    <p class="muted small">
+        Only the selected providers are checked for availability and used for the download.
+        None selected = all enabled providers.
+    </p>
+    <div class="provider-picker">
+        @foreach (var p in Providers)
+        {
+            <label class="check-pill @(Selected.Contains(p.Key) ? "on" : "")" @key="p.Key">
+                <input type="checkbox" checked="@Selected.Contains(p.Key)" @onchange="e => Toggle(p.Key, e.Value is true)" />
+                <span>@p.DisplayName</span>
+                <span class="muted small">@Format.Percent(p.Score)</span>
+            </label>
+        }
+    </div>
+    @if (Selected.Count > 0)
+    {
+        <button type="button" class="btn btn-sm btn-ghost" @onclick="() => SelectedChanged.InvokeAsync([])">Clear selection</button>
+    }
+}
+
+@code {
+    [Parameter] public IReadOnlyList<ProviderDto>? Providers { get; set; }
+    [Parameter] public List<string> Selected { get; set; } = [];
+    [Parameter] public EventCallback<List<string>> SelectedChanged { get; set; }
+
+    private Task Toggle(string key, bool on)
+    {
+        var next = Selected.Where(k => k != key).ToList();
+        if (on) next.Add(key);
+        return SelectedChanged.InvokeAsync(next);
+    }
+}

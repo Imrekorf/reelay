@@ -1,0 +1,53 @@
+# Standalone example. Copy the services into your own compose file (or `include:` this one) and adjust
+# networks, UID/GID and paths. Every setting can be given here as an env var (Section__Key) or in
+# ./data/reelay/config.ini (see config.example.ini). Secrets: use an .env file, not this file.
+services:
+  reelay-api:
+    build:
+      context: .
+      target: api
+    container_name: reelay-api
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"  # same owner as the library, so Jellyfin/Radarr/Sonarr can read the files
+    environment:
+      TZ: ${TIMEZONE:-UTC}
+      Security__EncryptionKey: ${REELAY_ENCRYPTION_KEY:-}   # base64 32 bytes (openssl rand -base64 32); empty = key file in /data
+      Auth__Authority: ${REELAY_OIDC_AUTHORITY}           # https://auth.example.com/realms/home
+      Auth__Audience: ${REELAY_API_AUDIENCE:-reelay}
+      Tmdb__BearerToken: ${REELAY_TMDB_TOKEN:-}
+      Omdb__ApiKey: ${REELAY_OMDB_API_KEY:-}
+      Radarr__BaseUrl: ${RADARR_URL:-http://radarr:7878}
+      Radarr__ApiKey: ${RADARR_API_KEY:-}
+      Sonarr__BaseUrl: ${SONARR_URL:-http://sonarr:8989}
+      Sonarr__ApiKey: ${SONARR_API_KEY:-}
+      Jellyfin__BaseUrl: ${JELLYFIN_URL:-}
+      Jellyfin__ApiKey: ${JELLYFIN_API_KEY:-}
+      Bazarr__BaseUrl: ${BAZARR_URL:-}
+      Bazarr__ApiKey: ${BAZARR_API_KEY:-}
+      Import__ArrRootPath: ${REELAY_ARR_ROOT_PATH:-}       # library path as Radarr/Sonarr see it, if not /media
+    volumes:
+      - ${REELAY_DATA:-./data/reelay}:/data                # database, key file, config.ini
+      - ${MEDIA_ROOT:-./media}:/media:rw                   # same folder Jellyfin/Radarr/Sonarr use
+      - ${REELAY_PLUGINS:-./data/reelay/plugins}:/plugins:ro
+    ports:
+      - "${REELAY_API_PORT:-5020}:8080"
+
+  reelay-web:
+    build:
+      context: .
+      target: web
+    container_name: reelay-web
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      TZ: ${TIMEZONE:-UTC}
+      Web__ApiBaseUrl: http://reelay-api:8080
+      Oidc__Authority: ${REELAY_OIDC_AUTHORITY}
+      Oidc__ClientId: ${REELAY_OIDC_CLIENT_ID:-reelay}
+      Oidc__ClientSecret: ${REELAY_OIDC_CLIENT_SECRET}
+    volumes:
+      - ${REELAY_WEB_DATA:-./data/reelay-web}:/data        # data protection keys (login cookies survive restarts)
+    ports:
+      - "${REELAY_WEB_PORT:-5021}:8080"
+    depends_on:
+      - reelay-api

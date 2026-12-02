@@ -1,0 +1,172 @@
+@inherits ReelayComponentBase
+
+<ErrorAlert Error="error" OnRetry="LoadAsync" />
+
+@if (settings is null)
+{
+    @if (error is null)
+    {
+        <Loading />
+    }
+}
+else
+{
+    <div class="toolbar">
+        <input type="search" class="input" placeholder="Filter settings…" @bind="filter" @bind:event="oninput" />
+        <span class="muted small">
+            Order: Default → ConfigFile → Environment → Database. Saving here stores a Database override; Reset removes it.
+        </span>
+    </div>
+
+    @foreach (var group in Groups)
+    {
+        <section class="panel" @key="group.Key">
+            <div class="panel-header"><h2>@group.Key</h2></div>
+            <div class="settings-list">
+                @foreach (var s in group)
+                {
+                    <div class="setting-row" @key="s.Key">
+                        <div class="setting-name">
+                            <code>@ShortKey(s.Key)</code>
+                            <span class="badge @SourceCss(s.Source)">@s.Source</span>
+                            @if (s.IsSecret) { <span class="chip chip-outline">secret</span> }
+                            @if (s.IsReadOnly) { <span class="chip chip-outline" title="Set in config.ini or environment">read-only</span> }
+                            @if (!string.IsNullOrEmpty(s.Description))
+                            {
+                                <div class="muted small">@s.Description</div>
+                            }
+                            @if (s.UpdatedAt is not null)
+                            {
+                                <div class="muted small">Changed <RelativeTime At="s.UpdatedAt" /> @(s.UpdatedBy is null ? "" : $"by {s.UpdatedBy}")</div>
+                            }
+                        </div>
+                        <div class="setting-value">
+                            @if (editing == s.Key)
+                            {
+                                <div class="input-row">
+                                    <input class="input" type="@(s.IsSecret ? "password" : "text")" autocomplete="off" @bind="editValue"
+                                           placeholder="@(s.IsSecret ? "new value" : "")" />
+                                    <button class="btn btn-sm btn-primary" disabled="@busy" @onclick="() => SaveAsync(s)">Save</button>
+                                    <button class="btn btn-sm btn-ghost" disabled="@busy" @onclick="CancelEdit">Cancel</button>
+                                </div>
+                                @if (rowError is not null)
+                                {
+                                    <div class="error-text small">@rowError</div>
+                                }
+                            }
+                            else
+                            {
+                                <span class="value @(string.IsNullOrEmpty(s.Value) ? "muted" : "")">@(string.IsNullOrEmpty(s.Value) ? "(empty)" : s.Value)</span>
+                                <span class="row-gap">
+                                    @if (!s.IsReadOnly)
+                                    {
+                                        <button class="btn btn-sm btn-ghost" @onclick="() => Edit(s)">Edit</button>
+                                    }
+                                    @if (s.Source == "Database" && !s.IsReadOnly)
+                                    {
+                                        <ConfirmButton Text="Reset" ConfirmText="Reset" Class="btn-ghost" OnConfirm="() => ResetAsync(s)" />
+                                    }
+                                </span>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+}
+
+@code {
+    private List<SettingDto>? settings;
+    private Exception? error;
+    private string? filter;
+    private string? editing;
+    private string? editValue;
+    private string? rowError;
+    private bool busy;
+
+    private IEnumerable<IGrouping<string, SettingDto>> Groups =>
+        (settings ?? [])
+            .Where(s => string.IsNullOrWhiteSpace(filter) ||
+                        s.Key.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                        (s.Description?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false))
+            .OrderBy(s => s.Key, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(s => SectionOf(s.Key));
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        var result = await TryAsync(Api.GetSettingsAsync, ex => error = ex);
+        if (result is not null) settings = result.ToList();
+    }
+
+    private static int SeparatorIndex(string key)
+    {
+        var i = key.IndexOf(':');
+        if (i < 0) i = key.IndexOf("__", StringComparison.Ordinal);
+        if (i < 0) i = key.IndexOf('.');
+        return i;
+    }
+
+    private static string SectionOf(string key) => SeparatorIndex(key) is var i and > 0 ? key[..i] : "General";
+
+    private static string ShortKey(string key) =>
+        SeparatorIndex(key) is var i and > 0 ? key[(i + (key[i] == '_' ? 2 : 1))..] : key;
+
+    private static string SourceCss(string source) => source switch
+    {
+        "Database" => "badge-active",
+        "Environment" => "badge-info",
+        "ConfigFile" => "badge-warn",
+        _ => "badge-muted",
+    };
+
+    private void Edit(SettingDto s)
+    {
+        editing = s.Key;
+        editValue = s.IsSecret ? "" : s.Value;
+        rowError = null;
+    }
+
+    private void CancelEdit()
+    {
+        editing = null;
+        rowError = null;
+    }
+
+    private async Task SaveAsync(SettingDto s)
+    {
+        busy = true;
+        rowError = null;
+        try
+        {
+            var updated = await Api.UpdateSettingAsync(s.Key, string.IsNullOrEmpty(editValue) ? null : editValue, Aborted);
+            Toasts.Success("Setting saved", s.Key);
+            editing = null;
+            if (updated is not null && settings is not null)
+                settings[settings.FindIndex(x => x.Key == s.Key)] = updated;
+            else
+                await LoadAsync();
+        }
+        catch (ReelayApiException ex) when (ex.Status is 400 or 409 or 422)
+        {
+            // e.g. bootstrap keys that can only be set in config.ini/env.
+            rowError = ex.UserMessage;
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(ex);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ResetAsync(SettingDto s)
+    {
+        if (await TryAsync(ct => Api.ResetSettingAsync(s.Key, ct), $"{s.Key} reset")) await LoadAsync();
+    }
+}

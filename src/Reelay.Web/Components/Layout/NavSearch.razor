@@ -1,0 +1,16 @@
+@inject NavigationManager Nav
+
+<form class="nav-search" role="search" @onsubmit="Go">
+    <input type="search" placeholder="Search title or tt1234567…" aria-label="Search" @bind="query" />
+</form>
+
+@code {
+    private string? query;
+
+    private void Go()
+    {
+        if (string.IsNullOrWhiteSpace(query)) return;
+        Nav.NavigateTo($"search?q={Uri.EscapeDataString(query.Trim())}");
+        query = null;
+    }
+}

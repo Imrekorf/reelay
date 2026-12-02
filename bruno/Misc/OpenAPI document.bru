@@ -1,0 +1,19 @@
+meta {
+  name: OpenAPI document
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/openapi/v1.json
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  When Api:EnableDocs is on (default in Development).
+}

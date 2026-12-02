@@ -1,0 +1,25 @@
+meta {
+  name: Error - read-only setting
+  type: http
+  seq: 8
+}
+
+put {
+  url: {{baseUrl}}/api/settings/Auth:Enabled
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "value": "false"
+  }
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  App:DataDirectory, Database:*, Security:*, Auth:* and Api:* are read at startup and only come from config.ini or the environment.
+}

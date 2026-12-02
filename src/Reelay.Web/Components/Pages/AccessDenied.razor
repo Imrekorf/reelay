@@ -1,0 +1,11 @@
+@page "/account/access-denied"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout MinimalLayout
+
+<PageTitle>Not authorized</PageTitle>
+
+<AccessDeniedMessage />
+<form method="post" action="account/logout" class="center">
+    <button type="submit" class="btn btn-ghost">Sign in with another account</button>
+</form>

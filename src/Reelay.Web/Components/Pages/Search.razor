@@ -1,0 +1,126 @@
+@page "/search"
+@inherits ReelayComponentBase
+
+<PageTitle>@PageTitle(string.IsNullOrWhiteSpace(Q) ? "Search" : $"Search: {Q}")</PageTitle>
+
+<div class="page-header">
+    <h1>Search</h1>
+</div>
+
+<form class="search-form" @onsubmit="SubmitAsync">
+    <input type="search" class="input input-lg" placeholder="Title or IMDb id (tt1234567)" aria-label="Search"
+           @bind="query" autofocus />
+    <button type="submit" class="btn btn-primary" disabled="@searching">Search</button>
+</form>
+
+<details class="advanced" open="@(selectedProviders.Count > 0)">
+    <summary>Advanced search @(selectedProviders.Count > 0 ? $"· {selectedProviders.Count} provider(s)" : "")</summary>
+    <ProviderPicker Providers="providers" Selected="selectedProviders" SelectedChanged="OnProvidersChanged" />
+</details>
+
+<ErrorAlert Error="error" OnRetry="RunSearchAsync" />
+
+@if (searching)
+{
+    <Loading Text="Searching…" />
+}
+else if (results is not null)
+{
+    @if (results.Count == 0)
+    {
+        <EmptyState Title="No results">
+            <p>Try another title, or an IMDb id like <code>tt0133093</code>.</p>
+        </EmptyState>
+    }
+    else
+    {
+        <div class="result-grid">
+            @foreach (var r in results)
+            {
+                <a class="result-card" href="@MediaLink(r)" @key="(r.Kind, r.TmdbId)">
+                    <Poster Url="@r.PosterUrl" Title="@r.Title" Size="md" />
+                    <div class="result-body">
+                        <div class="result-title">@r.Title</div>
+                        <div class="result-meta">
+                            <span class="chip">@Format.Kind(r.Kind)</span>
+                            @if (r.ReleaseDate is not null)
+                            {
+                                <span>@r.ReleaseDate.Value.Year</span>
+                            }
+                            @if (r.Rating is > 0)
+                            {
+                                <span class="rating">★ @r.Rating.Value.ToString("0.0")</span>
+                            }
+                        </div>
+                        @if (!string.IsNullOrEmpty(r.Overview))
+                        {
+                            <p class="result-overview">@r.Overview</p>
+                        }
+                    </div>
+                </a>
+            }
+        </div>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+    [SupplyParameterFromQuery(Name = "providers")] public string? ProvidersCsv { get; set; }
+
+    private string? query;
+    private string? lastSearched;
+    private IReadOnlyList<SearchResultDto>? results;
+    private IReadOnlyList<ProviderDto>? providers;
+    private List<string> selectedProviders = [];
+    private bool searching;
+    private Exception? error;
+
+    protected override async Task OnInitializedAsync() =>
+        providers = (await TryAsync(Api.GetProvidersAsync))?.Where(p => p.IsEnabled).OrderByDescending(p => p.Score).ToList() ?? [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        selectedProviders = Format.SplitCsv(ProvidersCsv).ToList();
+        query = Q;
+        if (!string.IsNullOrWhiteSpace(Q) && Q != lastSearched) await RunSearchAsync();
+        if (string.IsNullOrWhiteSpace(Q)) results = null;
+    }
+
+    private Task SubmitAsync()
+    {
+        if (string.IsNullOrWhiteSpace(query)) return Task.CompletedTask;
+        lastSearched = null; // re-run even when the text is unchanged
+        Nav.NavigateTo(SearchLink(query.Trim()));
+        return Task.CompletedTask;
+    }
+
+    private async Task RunSearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Q)) return;
+        searching = true;
+        error = null;
+        lastSearched = Q;
+        results = await TryAsync(ct => Api.SearchAsync(Q.Trim(), ct), ex => error = ex);
+        searching = false;
+    }
+
+    private void OnProvidersChanged(List<string> keys)
+    {
+        selectedProviders = keys;
+        // Keep the filter in the URL so it survives navigation and is carried to the media page.
+        lastSearched = Q;
+        Nav.NavigateTo(SearchLink(Q), replace: true);
+    }
+
+    private string SearchLink(string? q)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(q)) parts.Add($"q={Uri.EscapeDataString(q)}");
+        if (selectedProviders.Count > 0) parts.Add($"providers={Uri.EscapeDataString(Format.Csv(selectedProviders))}");
+        return "search" + (parts.Count > 0 ? "?" + string.Join('&', parts) : "");
+    }
+
+    private string MediaLink(SearchResultDto r) =>
+        $"media/{Format.KindSegment(r.Kind)}/{r.TmdbId}" +
+        (selectedProviders.Count > 0 ? $"?providers={Uri.EscapeDataString(Format.Csv(selectedProviders))}" : "");
+}

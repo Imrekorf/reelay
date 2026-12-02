@@ -31,6 +31,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reelay.Integrations.Tests",
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reelay.Providers.Tests", "tests\Reelay.Providers.Tests\Reelay.Providers.Tests.csproj", "{72A7F177-9089-469C-BE32-B598FA6470AC}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reelay.Web.Tests", "tests\Reelay.Web.Tests\Reelay.Web.Tests.csproj", "{0660B54E-8FF3-4FD1-AE42-F72FC5D60A09}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -185,6 +187,18 @@ Global
 		{72A7F177-9089-469C-BE32-B598FA6470AC}.Release|x64.Build.0 = Release|Any CPU
 		{72A7F177-9089-469C-BE32-B598FA6470AC}.Release|x86.ActiveCfg = Release|Any CPU
 		{72A7F177-9089-469C-BE32-B598FA6470AC}.Release|x86.Build.0 = Release|Any CPU
+		{0660B54E-8FF3-4FD1-AE42-F72FC5D60A09}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0660B54E-8FF3-4FD1-AE42-F72FC5D60A09}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0660B54E-8FF3-4FD1-AE42-F72FC5D60A09}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{0660B54E-8FF3-4FD1-AE42-F72FC5D60A09}.Debug|x64.Build.0 = Debug|Any CPU
+		{0660B54E-8FF3-4FD1-AE42-F72FC5D60A09}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{0660B54E-8FF3-4FD1-AE42-F72FC5D60A09}.Debug|x86.Build.0 = Debug|Any CPU
+		{0660B54E-8FF3-4FD1-AE42-F72FC5D60A09}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0660B54E-8FF3-4FD1-AE42-F72FC5D60A09}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0660B54E-8FF3-4FD1-AE42-F72FC5D60A09}.Release|x64.ActiveCfg = Release|Any CPU
+		{0660B54E-8FF3-4FD1-AE42-F72FC5D60A09}.Release|x64.Build.0 = Release|Any CPU
+		{0660B54E-8FF3-4FD1-AE42-F72FC5D60A09}.Release|x86.ActiveCfg = Release|Any CPU
+		{0660B54E-8FF3-4FD1-AE42-F72FC5D60A09}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -202,5 +216,6 @@ Global
 		{5A66B740-906D-474C-A27E-B36233841A15} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{5A7307F6-355F-4DBA-AE93-3F80CD684241} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{72A7F177-9089-469C-BE32-B598FA6470AC} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{0660B54E-8FF3-4FD1-AE42-F72FC5D60A09} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

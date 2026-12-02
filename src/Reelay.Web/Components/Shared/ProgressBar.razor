@@ -1,0 +1,12 @@
+<div class="progress @(Active ? "progress-active" : "") @(Failed ? "progress-failed" : "")"
+     role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Pct">
+    <div class="progress-fill" style="width:@(Pct)%"></div>
+</div>
+
+@code {
+    [Parameter] public double Value { get; set; }
+    [Parameter] public bool Active { get; set; }
+    [Parameter] public bool Failed { get; set; }
+
+    private int Pct => (int)Math.Round(Math.Clamp(double.IsNaN(Value) ? 0 : Value, 0, 1) * 100);
+}

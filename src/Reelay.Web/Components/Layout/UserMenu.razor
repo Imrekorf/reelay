@@ -1,0 +1,18 @@
+<AuthorizeView>
+    <Authorized>
+        <div class="user-menu">
+            <span class="user-name" title="@string.Join(", ", Roles(context.User))">@(context.User.Identity?.Name ?? "Signed in")</span>
+            <form method="post" action="account/logout">
+                <button type="submit" class="btn btn-ghost btn-sm">Sign out</button>
+            </form>
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        <a class="btn btn-sm" href="account/login">Sign in</a>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private static IEnumerable<string> Roles(System.Security.Claims.ClaimsPrincipal user) =>
+        user.FindAll(Policies.RoleClaimType).Select(c => c.Value);
+}

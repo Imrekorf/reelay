@@ -1,0 +1,9 @@
+@* Visual hint for a season checkbox that is partly selected. *@
+@if (State == SelectionState.Partial)
+{
+    <span class="partial-mark" title="Some episodes selected">–</span>
+}
+
+@code {
+    [Parameter] public SelectionState State { get; set; }
+}

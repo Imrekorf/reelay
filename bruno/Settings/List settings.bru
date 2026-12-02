@@ -1,0 +1,19 @@
+meta {
+  name: List settings
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/settings
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Every setting with value (secrets masked as ••••••), source (Default, ConfigFile, Environment, Database), description and who changed it.
+}

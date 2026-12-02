@@ -1,0 +1,116 @@
+@page "/"
+@inherits ReelayComponentBase
+
+<PageTitle>@PageTitle("Requests")</PageTitle>
+
+<div class="page-header">
+    <h1>Requests</h1>
+    <a class="btn btn-primary" href="search">New request</a>
+</div>
+
+<ErrorAlert Error="error" OnRetry="LoadAsync" />
+
+<section class="panel">
+    <div class="panel-header">
+        <h2>In progress</h2>
+        @if (active is { Count: > 0 })
+        {
+            <span class="live-dot" title="Updating live"></span>
+        }
+    </div>
+    @if (active is null)
+    {
+        <Loading />
+    }
+    else if (active.Count == 0)
+    {
+        <p class="muted pad">Nothing is downloading right now.</p>
+    }
+    else
+    {
+        <RequestList Items="active" />
+    }
+</section>
+
+<section class="panel">
+    <div class="panel-header">
+        <h2>History</h2>
+        <div class="segmented" role="tablist">
+            @foreach (var (label, status) in Filters)
+            {
+                <button class="@(filter == status ? "on" : "")" role="tab" aria-selected="@(filter == status)"
+                        @onclick="() => SetFilterAsync(status)">@label</button>
+            }
+        </div>
+    </div>
+    @if (history is null)
+    {
+        <Loading />
+    }
+    else if (history.Items.Count == 0)
+    {
+        <EmptyState Title="No requests yet">
+            <p>Search for a movie or show to request it.</p>
+            <a class="btn" href="search">Search</a>
+        </EmptyState>
+    }
+    else
+    {
+        <RequestList Items="history.Items" />
+        <Pager Page="history.Page" PageSize="history.PageSize" Total="history.Total" OnPage="GoToPageAsync" />
+    }
+</section>
+
+@code {
+    private const int PageSize = 20;
+
+    private static readonly (string Label, RequestStatusDto? Status)[] Filters =
+    [
+        ("All", null), ("Completed", RequestStatusDto.Completed), ("Partial", RequestStatusDto.PartiallyCompleted),
+        ("Failed", RequestStatusDto.Failed), ("Cancelled", RequestStatusDto.Cancelled),
+    ];
+
+    private List<RequestSummaryDto>? active;
+    private PagedResult<RequestSummaryDto>? history;
+    private RequestStatusDto? filter;
+    private int page = 1;
+    private Exception? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        StartPolling(async _ => { await LoadAsync(); return active is { Count: > 0 }; }, active is { Count: > 0 });
+    }
+
+    private async Task LoadAsync()
+    {
+        Exception? failure = null;
+        void OnError(Exception ex) => failure = ex;
+
+        var running = TryAsync(ct => Api.GetRequestsAsync(RequestStatusDto.Active, 1, 50, ct), OnError);
+        var pending = TryAsync(ct => Api.GetRequestsAsync(RequestStatusDto.Pending, 1, 50, ct), OnError);
+        var past = TryAsync(ct => Api.GetRequestsAsync(filter, page, PageSize, ct), OnError);
+        await Task.WhenAll(running, pending, past);
+
+        if (running.Result is not null && pending.Result is not null)
+            active = running.Result.Items.Concat(pending.Result.Items).OrderByDescending(r => r.CreatedAt).ToList();
+        if (past.Result is not null) history = past.Result;
+        error = failure;
+        active ??= [];
+        history ??= new PagedResult<RequestSummaryDto>([], page, PageSize, 0);
+    }
+
+    private async Task SetFilterAsync(RequestStatusDto? status)
+    {
+        filter = status;
+        page = 1;
+        history = null;
+        await LoadAsync();
+    }
+
+    private async Task GoToPageAsync(int p)
+    {
+        page = p;
+        await LoadAsync();
+    }
+}

@@ -1,0 +1,126 @@
+@page "/requests/{Id:guid}"
+@inherits ReelayComponentBase
+
+<PageTitle>@PageTitle(request?.Summary.Title ?? "Request")</PageTitle>
+
+<p><a href="" class="back">‹ All requests</a></p>
+
+<ErrorAlert Error="error" OnRetry="LoadAsync" />
+
+@if (request is null)
+{
+    @if (error is null)
+    {
+        <Loading />
+    }
+}
+else
+{
+    var s = request.Summary;
+    <section class="panel request-head">
+        <Poster Url="@s.PosterUrl" Title="@s.Title" Size="sm" />
+        <div class="request-head-main">
+            <div class="row-gap">
+                <h1>@s.Title @if (s.Year is not null) { <span class="muted">(@s.Year)</span> }</h1>
+                <StatusBadge Status="@s.Status.ToString()" />
+                @if (IsLive)
+                {
+                    <span class="live-dot" title="Updating live"></span>
+                }
+            </div>
+            <ProgressBar Value="s.Progress" Active="s.Status == RequestStatusDto.Active" Failed="s.Status == RequestStatusDto.Failed" />
+            <dl class="facts">
+                <div><dt>Progress</dt><dd>@Format.Percent(s.Progress) · @s.CompletedJobs/@s.JobCount done@(s.FailedJobs > 0 ? $", {s.FailedJobs} failed" : "")</dd></div>
+                <div><dt>Type</dt><dd><a href="@($"media/{Format.KindSegment(s.Kind)}/{s.TmdbId}")">@Format.Kind(s.Kind) · TMDB @s.TmdbId</a></dd></div>
+                <div><dt>Provider</dt><dd>@(s.CurrentProviderKey ?? "—") <span class="muted">(preferred: @(s.PreferredProviderKey ?? "auto"))</span></dd></div>
+                <div><dt>Allowed</dt><dd>@(request.AllowedProviderKeys.Count > 0 ? string.Join(", ", request.AllowedProviderKeys) : "all enabled")</dd></div>
+                <div><dt>Requested</dt><dd><RelativeTime At="s.CreatedAt" /> @(s.RequestedBy is null ? "" : $"by {s.RequestedBy}") <span class="muted">via @s.Source</span></dd></div>
+                <div><dt>Finished</dt><dd><RelativeTime At="s.CompletedAt" /></dd></div>
+            </dl>
+        </div>
+        <div class="request-actions">
+            @if (s.Status is RequestStatusDto.Pending or RequestStatusDto.Active)
+            {
+                <ConfirmButton Text="Cancel" ConfirmText="Cancel request" OnConfirm="CancelAsync" />
+            }
+            @if (s.Status is RequestStatusDto.Failed or RequestStatusDto.PartiallyCompleted or RequestStatusDto.Cancelled)
+            {
+                <button class="btn btn-sm btn-primary" disabled="@busy" @onclick="RetryAsync">Retry</button>
+            }
+            <AuthorizeView Policy="@Policies.Admin">
+                <ConfirmButton Text="Delete" ConfirmText="Delete for good" Class="btn-ghost" OnConfirm="DeleteAsync" />
+            </AuthorizeView>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-header"><h2>@(s.Kind == MediaKindDto.Tv ? "Episodes" : "Download")</h2></div>
+        <JobTable Jobs="request.Jobs" />
+    </section>
+
+    <section class="panel">
+        <div class="panel-header">
+            <h2>Attempts</h2>
+            <span class="muted small">@request.Attempts.Count total, most recent first</span>
+        </div>
+        <AttemptTable Attempts="request.Attempts" Jobs="request.Jobs" />
+    </section>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private RequestDetailsDto? request;
+    private Exception? error;
+    private bool busy;
+    private Guid loadedId;
+    private bool polling;
+
+    private bool IsLive => request?.Summary.Status is RequestStatusDto.Pending or RequestStatusDto.Active;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Id == loadedId) return;
+        loadedId = Id;
+        request = null;
+        await LoadAsync();
+
+        if (!polling)
+        {
+            polling = true;
+            StartPolling(async _ =>
+            {
+                // Finished requests rarely change: refresh only on the slow interval.
+                await LoadAsync();
+                return IsLive;
+            }, IsLive);
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var id = Id;
+        Exception? failure = null;
+        var result = await TryAsync(ct => Api.GetRequestAsync(id, ct), ex => failure = ex);
+        if (id != Id) return;
+        if (result is not null) request = result;
+        error = failure;
+    }
+
+    private async Task CancelAsync()
+    {
+        if (await TryAsync(ct => Api.CancelRequestAsync(Id, ct), "Request cancelled")) await LoadAsync();
+    }
+
+    private async Task RetryAsync()
+    {
+        busy = true;
+        if (await TryAsync(ct => Api.RetryRequestAsync(Id, ct), "Retry queued")) await LoadAsync();
+        busy = false;
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (await TryAsync(ct => Api.DeleteRequestAsync(Id, ct), "Request deleted")) Nav.NavigateTo("");
+    }
+}

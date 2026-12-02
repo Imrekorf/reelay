@@ -1,0 +1,19 @@
+meta {
+  name: Get setting
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/settings/Selection:MinHeight
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  One setting.
+}

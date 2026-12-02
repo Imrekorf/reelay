@@ -1,0 +1,19 @@
+meta {
+  name: Reset setting
+  type: http
+  seq: 6
+}
+
+delete {
+  url: {{baseUrl}}/api/settings/Selection:MinHeight
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Removes the override; the config.ini/env/default value applies again.
+}

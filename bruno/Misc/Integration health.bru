@@ -1,0 +1,19 @@
+meta {
+  name: Integration health
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/integrations/health
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Admin only. Configured/reachable state of TMDB, OMDb, Radarr, Sonarr, Jellyfin, Bazarr and yt-dlp/ffmpeg.
+}

@@ -1,0 +1,16 @@
+@page "/account/error"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout MinimalLayout
+
+<PageTitle>Sign-in failed</PageTitle>
+
+<section class="empty-state">
+    <h1>Sign-in failed</h1>
+    <p>@(string.IsNullOrWhiteSpace(Message) ? "The identity provider returned an error." : Message)</p>
+    <a class="btn btn-primary" href="account/login">Try again</a>
+</section>
+
+@code {
+    [SupplyParameterFromQuery] public string? Message { get; set; }
+}

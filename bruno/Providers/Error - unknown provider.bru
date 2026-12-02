@@ -1,0 +1,25 @@
+meta {
+  name: Error - unknown provider
+  type: http
+  seq: 5
+}
+
+put {
+  url: {{baseUrl}}/api/providers/does-not-exist
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "isEnabled": false
+  }
+}
+
+assert {
+  res.status: eq 404
+}
+
+docs {
+  Unknown provider key.
+}

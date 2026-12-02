@@ -1,0 +1,19 @@
+meta {
+  name: List providers
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/providers
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Every provider (built-in and plugins): enabled, score (reliability, speed, availability), cooldown, stats and settings (secrets masked).
+}

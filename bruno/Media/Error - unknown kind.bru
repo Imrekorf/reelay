@@ -1,0 +1,19 @@
+meta {
+  name: Error - unknown kind
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/media/book/1
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  `kind` must be `movie` or `tv`.
+}

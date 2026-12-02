@@ -1,0 +1,53 @@
+@inherits ReelayComponentBase
+
+<ErrorAlert Error="error" OnRetry="LoadAsync" />
+
+@if (providers is null)
+{
+    @if (error is null)
+    {
+        <Loading />
+    }
+}
+else if (providers.Count == 0)
+{
+    <EmptyState Title="No providers installed" />
+}
+else
+{
+    <p class="muted small">
+        Score = weighted reliability, speed and availability over recent attempts. Disabled providers are never called.
+    </p>
+    <div class="provider-grid">
+        @foreach (var p in providers)
+        {
+            <ProviderCard Provider="p" @key="p.Key" OnChanged="Replace" />
+        }
+    </div>
+}
+
+@code {
+    private List<ProviderDto>? providers;
+    private Exception? error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        var result = await TryAsync(Api.GetProvidersAsync, ex => error = ex);
+        if (result is not null) providers = result.OrderByDescending(p => p.IsEnabled).ThenByDescending(p => p.Score).ToList();
+    }
+
+    private async Task Replace(ProviderDto? updated)
+    {
+        // The API may or may not return the updated provider; reload when it doesn't.
+        if (updated is null || providers is null)
+        {
+            await LoadAsync();
+            return;
+        }
+        var index = providers.FindIndex(p => p.Key == updated.Key);
+        if (index >= 0) providers[index] = updated;
+    }
+}

@@ -1,0 +1,23 @@
+headers {
+  X-Api-Key: {{apiKey}}
+}
+
+docs {
+  # Reelay API
+  
+  Requests for every endpoint of `Reelay.Api`.
+  
+  Pick the **Local** environment (top right) and start the API:
+  
+      dotnet run --project src/Reelay.Api --launch-profile http
+  
+  Authentication: every request sends `X-Api-Key: {{apiKey}}` (set in the collection headers).
+  Create a key with an admin Keycloak token or, for local development, run the API with
+  `Auth__Enabled=false` (every caller is an admin) and use **ApiKeys / Create API key**.
+  A Keycloak access token works too: remove the header and use Bearer auth.
+  
+  Roles: `User` (search, media, requests, provider list, /api/me) and `Admin` (settings, provider
+  changes, API keys, deleting requests, integration health).
+  
+  Interactive docs (Scalar): `{{baseUrl}}/scalar`, OpenAPI: `{{baseUrl}}/openapi/v1.json`.
+}

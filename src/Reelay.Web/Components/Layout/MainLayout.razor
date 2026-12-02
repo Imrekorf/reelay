@@ -1,9 +1,32 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
+@inject IOptions<AppOptions> App
 
-@Body
+<div class="shell">
+    <header class="topbar">
+        <a class="brand" href="">
+            <span class="brand-mark" aria-hidden="true">▶</span>
+            <span class="brand-name">@App.Value.Name</span>
+        </a>
+        <NavSearch />
+        <nav class="nav-links">
+            <NavLink href="" Match="NavLinkMatch.All">Requests</NavLink>
+            <NavLink href="search">Search</NavLink>
+            <AuthorizeView Policy="@Policies.Admin">
+                <NavLink href="settings">Settings</NavLink>
+            </AuthorizeView>
+        </nav>
+        <UserMenu />
+    </header>
+
+    <main class="content">
+        @Body
+    </main>
+</div>
+
+<ToastHost />
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
     <a href="." class="reload">Reload</a>
-    <span class="dismiss">🗙</span>
+    <span class="dismiss">✕</span>
 </div>

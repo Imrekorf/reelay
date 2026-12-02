@@ -1,0 +1,123 @@
+@inherits ReelayComponentBase
+@inject IJSRuntime JS
+@inject IOptions<AuthRoleOptions> Roles
+
+<ErrorAlert Error="error" OnRetry="LoadAsync" />
+
+@if (created is not null)
+{
+    <div class="alert alert-success secret-box">
+        <div>
+            <strong>Key "@created.Key.Name" created.</strong> Copy it now — it won't be shown again.
+            <div class="input-row">
+                <input class="input mono" readonly value="@created.Secret" />
+                <button class="btn btn-sm btn-primary" @onclick="CopyAsync">@(copied ? "Copied" : "Copy")</button>
+            </div>
+            <small class="muted">Send it as the <code>X-Api-Key</code> header.</small>
+        </div>
+        <button class="btn btn-sm btn-ghost" @onclick="() => created = null">Done</button>
+    </div>
+}
+
+<section class="panel">
+    <div class="panel-header"><h2>New key</h2></div>
+    <form class="inline-form" @onsubmit="CreateAsync">
+        <input class="input" placeholder="Name (e.g. seerr, scripts)" @bind="name" maxlength="100" />
+        <select class="input" @bind="role">
+            <option value="@Roles.Value.UserRole">@Roles.Value.UserRole (user)</option>
+            <option value="@Roles.Value.AdminRole">@Roles.Value.AdminRole (admin)</option>
+        </select>
+        <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(name))">Create</button>
+    </form>
+</section>
+
+<section class="panel">
+    <div class="panel-header"><h2>Keys</h2></div>
+    @if (keys is null)
+    {
+        @if (error is null)
+        {
+            <Loading />
+        }
+    }
+    else if (keys.Count == 0)
+    {
+        <p class="muted pad">No API keys yet.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Name</th><th>Prefix</th><th>Role</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var k in keys)
+                    {
+                        <tr @key="k.Id">
+                            <td>@k.Name</td>
+                            <td><code>@k.Prefix…</code></td>
+                            <td><span class="chip">@k.Role</span></td>
+                            <td><RelativeTime At="k.CreatedAt" /></td>
+                            <td><RelativeTime At="k.LastUsedAt" /></td>
+                            <td class="right"><ConfirmButton Text="Delete" ConfirmText="Delete key" Class="btn-ghost" OnConfirm="() => DeleteAsync(k)" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private IReadOnlyList<ApiKeyDto>? keys;
+    private CreatedApiKeyDto? created;
+    private Exception? error;
+    private string? name;
+    private string role = "";
+    private bool busy;
+    private bool copied;
+
+    protected override Task OnInitializedAsync()
+    {
+        role = Roles.Value.UserRole;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        var result = await TryAsync(Api.GetApiKeysAsync, ex => error = ex);
+        if (result is not null) keys = result.OrderByDescending(k => k.CreatedAt).ToList();
+    }
+
+    private async Task CreateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        busy = true;
+        var result = await TryAsync(ct => Api.CreateApiKeyAsync(new CreateApiKeyDto(name.Trim(), role), ct));
+        busy = false;
+        if (result is null) return;
+        created = result;
+        copied = false;
+        name = null;
+        await LoadAsync();
+    }
+
+    private async Task CopyAsync()
+    {
+        if (created is null) return;
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", created.Secret);
+            copied = true;
+        }
+        catch (JSException)
+        {
+            Toasts.Info("Copy failed", "Select the key and copy it manually (clipboard needs HTTPS).");
+        }
+    }
+
+    private async Task DeleteAsync(ApiKeyDto key)
+    {
+        if (await TryAsync(ct => Api.DeleteApiKeyAsync(key.Id, ct), $"Key \"{key.Name}\" deleted")) await LoadAsync();
+    }
+}

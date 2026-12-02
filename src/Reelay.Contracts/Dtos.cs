@@ -85,7 +85,9 @@ public sealed record AttemptDto(
     long DurationMs,
     double? Progress,
     string? Detail,
-    DateTimeOffset At);
+    DateTimeOffset At,
+    // Job (movie/episode) the attempt belongs to; null when the job was deleted.
+    Guid? JobId = null);
 
 public sealed record JobDto(
     Guid Id,
@@ -182,7 +184,9 @@ public sealed record SettingDto(
     string Source,
     string? Description,
     DateTimeOffset? UpdatedAt,
-    string? UpdatedBy);
+    string? UpdatedBy,
+    // Bootstrap keys (App:DataDirectory, Database:*, Security:*) can only be set in config.ini/env.
+    bool IsReadOnly = false);
 
 public sealed record UpdateSettingDto(string? Value);
 

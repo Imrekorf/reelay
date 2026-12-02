@@ -1,0 +1,19 @@
+meta {
+  name: Check sources - episode
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/media/tv/{{tmdbTvId}}/sources?season=1&episode=2&providers=vidlink
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Full resolve on the selected providers ("Check sources"): available, height, subtitle languages. Results are cached for the details view.
+}

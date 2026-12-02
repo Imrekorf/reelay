@@ -1,0 +1,25 @@
+meta {
+  name: Error - invalid value
+  type: http
+  seq: 7
+}
+
+put {
+  url: {{baseUrl}}/api/settings/Selection:MinHeight
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "value": "very tall"
+  }
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  The value must convert to the setting type.
+}

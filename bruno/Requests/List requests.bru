@@ -1,0 +1,19 @@
+meta {
+  name: List requests
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/requests?page=1&pageSize=25
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Paged (`page` default 1, `pageSize` default 25, max 100), newest first. Filter with `status` = Pending, Active, Completed, PartiallyCompleted, Failed, Cancelled.
+}

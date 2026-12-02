@@ -1,0 +1,26 @@
+meta {
+  name: Request movie
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/requests
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "kind": "Movie",
+    "tmdbId": {{tmdbMovieId}}
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  Auto-selects the provider (credibility score). Returns the created request (`RequestDetailsDto`).
+}

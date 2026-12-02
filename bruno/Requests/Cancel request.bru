@@ -1,0 +1,19 @@
+meta {
+  name: Cancel request
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/requests/{{requestId}}/cancel
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Cancels pending/running jobs. 404 for an unknown id.
+}

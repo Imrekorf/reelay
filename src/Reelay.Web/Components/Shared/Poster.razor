@@ -1,0 +1,17 @@
+@if (!string.IsNullOrEmpty(Url))
+{
+    <img class="poster poster-@Size" src="@Url" alt="@Title" loading="lazy" />
+}
+else
+{
+    <div class="poster poster-@Size poster-placeholder" aria-label="@Title"><span>@Initials</span></div>
+}
+
+@code {
+    [Parameter] public string? Url { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    /// <summary>xs, sm, md, lg</summary>
+    [Parameter] public string Size { get; set; } = "md";
+
+    private string Initials => string.Concat(Title.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0])));
+}

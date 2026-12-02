@@ -1,0 +1,28 @@
+meta {
+  name: Update provider settings
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/api/providers/{{providerKey}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "isEnabled": true,
+    "settings": {
+      "BaseUrl": "https://vidlink.pro"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Change provider settings (e.g. a new domain). A `null` value resets the setting to its default.
+}

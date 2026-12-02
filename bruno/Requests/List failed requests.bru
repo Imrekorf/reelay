@@ -1,0 +1,19 @@
+meta {
+  name: List failed requests
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/requests?status=Failed
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Only failed requests.
+}

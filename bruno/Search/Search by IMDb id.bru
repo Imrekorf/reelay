@@ -1,0 +1,19 @@
+meta {
+  name: Search by IMDb id
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/search?query=tt0133093
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  An IMDb id ("tt…") is looked up with TMDB /find.
+}

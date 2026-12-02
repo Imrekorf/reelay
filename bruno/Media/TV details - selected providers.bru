@@ -1,0 +1,19 @@
+meta {
+  name: TV details - selected providers
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/media/tv/{{tmdbTvId}}?providers=vidlink,vidsrc
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  TV details with seasons and episodes. The availability check uses S1E1 unless `season`/`episode` are given; only the listed providers are checked.
+}

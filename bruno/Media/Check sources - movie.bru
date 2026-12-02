@@ -1,0 +1,19 @@
+meta {
+  name: Check sources - movie
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/media/movie/{{tmdbMovieId}}/sources
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Full resolve of a movie on all enabled providers.
+}

@@ -1,0 +1,54 @@
+<section class="panel">
+    <div class="panel-header">
+        <h2>Sources</h2>
+        <div class="row-gap">
+            @if (!string.IsNullOrEmpty(Context))
+            {
+                <span class="muted small">checked on @Context</span>
+            }
+            <button class="btn btn-sm" disabled="@Checking" @onclick="OnCheck"
+                    title="Fully resolve every provider: quality and subtitles. Takes a little while.">
+                @(Checking ? "Checking…" : FullCheck ? "Check again" : "Check sources")
+            </button>
+        </div>
+    </div>
+    @if (Checking)
+    {
+        <Loading Text="Resolving streams on every provider…" />
+    }
+    @if (Sources.Count == 0)
+    {
+        <p class="muted pad">No providers were checked.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr><th>Provider</th><th>Status</th><th>Quality</th><th>Subtitles</th><th>Checked</th><th>Detail</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in Sources.OrderBy(s => s.Availability == "Available" ? 0 : s.Availability == "Unknown" ? 1 : 2).ThenBy(s => s.ProviderName))
+                    {
+                        <tr @key="s.ProviderKey">
+                            <td>@s.ProviderName</td>
+                            <td><StatusBadge Status="@s.Availability" /></td>
+                            <td>@Format.Height(s.Height)</td>
+                            <td>@(s.SubtitleLanguages.Count > 0 ? string.Join(", ", s.SubtitleLanguages) : "—")</td>
+                            <td class="muted"><RelativeTime At="s.CheckedAt" /></td>
+                            <td class="muted small wrap">@s.Detail</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<SourceAvailabilityDto> Sources { get; set; } = [];
+    [Parameter] public bool Checking { get; set; }
+    [Parameter] public bool FullCheck { get; set; }
+    [Parameter] public string? Context { get; set; }
+    [Parameter] public EventCallback OnCheck { get; set; }
+}

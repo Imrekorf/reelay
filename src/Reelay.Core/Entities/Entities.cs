@@ -22,6 +22,7 @@ public enum AttemptOutcome
     Expired,        // neutral: signed URL expired, re-resolved
     ImportFailed,   // neutral for the provider
     Cancelled,      // ignored
+    LocalError,     // neutral: our side failed (disk full, yt-dlp/ffmpeg missing), not the provider
 }
 
 /// <summary>A user/API request for a movie or a set of episodes. Expanded into <see cref="DownloadJob"/>s.</summary>

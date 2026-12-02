@@ -1,0 +1,5 @@
+<time datetime="@At?.ToString("o")" title="@Format.Absolute(At)">@Format.Relative(At)</time>
+
+@code {
+    [Parameter] public DateTimeOffset? At { get; set; }
+}

@@ -95,6 +95,28 @@ public sealed class DownloaderOptions
     /// <summary>Free space that must remain on the staging volume, GB; 0 = off.</summary>
     public double MinimumFreeSpaceGb { get; set; } = 5;
 
+    /// <summary>
+    /// yt-dlp external downloader for plain HTTP(S) files; "aria2c" (default) splits a file over
+    /// <see cref="Aria2cConnections"/> connections. Empty = yt-dlp's native downloader. HLS always uses the
+    /// native downloader with <see cref="ConcurrentFragments"/>, as does any stream that needs TLS impersonation.
+    /// </summary>
+    public string? ExternalDownloader { get; set; } = "aria2c";
+
+    /// <summary>aria2c executable (name on PATH or full path). Missing binary = native downloader (warned once).</summary>
+    public string Aria2cPath { get; set; } = "aria2c";
+
+    /// <summary>aria2c connections per file (-x/-s/-j).</summary>
+    public int Aria2cConnections { get; set; } = 16;
+
+    /// <summary>Extra aria2c arguments (space separated, advanced).</summary>
+    public string? Aria2cArgs { get; set; }
+
+    /// <summary>
+    /// When a download without impersonation is blocked (403), retry it once with yt-dlp's native downloader
+    /// impersonating this client ("chrome"). Empty = no such retry.
+    /// </summary>
+    public string? FallbackImpersonate { get; set; } = "chrome";
+
     /// <summary>Extra yt-dlp arguments (space separated, advanced).</summary>
     public string? ExtraArguments { get; set; }
 

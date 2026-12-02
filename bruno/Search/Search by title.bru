@@ -1,0 +1,19 @@
+meta {
+  name: Search by title
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/search?query=matrix
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Returns `SearchResultDto[]`: kind, tmdbId, imdbId, title, overview, releaseDate, posterUrl, rating.
+}

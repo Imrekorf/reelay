@@ -1,0 +1,52 @@
+@if (Attempts.Count == 0)
+{
+    <p class="muted pad">No attempts yet.</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr><th>When</th>@if (ShowEpisode) { <th>Episode</th> }<th>Provider</th><th>Stage</th><th>Outcome</th><th>Quality</th><th>Duration</th><th>Progress</th><th>Detail</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var a in Visible)
+                {
+                    <tr @key="a.Id">
+                        <td class="muted nowrap"><RelativeTime At="a.At" /></td>
+                        @if (ShowEpisode) { <td class="nowrap">@EpisodeOf(a)</td> }
+                        <td>@a.ProviderKey</td>
+                        <td>@a.Stage</td>
+                        <td><StatusBadge Status="@a.Outcome" /></td>
+                        <td>@Format.Height(a.Height)</td>
+                        <td>@Format.Milliseconds(a.DurationMs)</td>
+                        <td>@Format.Percent(a.Progress)</td>
+                        <td class="muted small wrap">@a.Detail</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (Attempts.Count > limit)
+    {
+        <button class="btn btn-sm btn-ghost" @onclick="() => limit += 50">Show more (@(Attempts.Count - limit) hidden)</button>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<AttemptDto> Attempts { get; set; } = [];
+
+    /// <summary>Jobs of the request; when they are episodes, attempts are labelled with their episode.</summary>
+    [Parameter] public IReadOnlyList<JobDto> Jobs { get; set; } = [];
+
+    private int limit = 50;
+
+    private bool ShowEpisode => Jobs.Any(j => j.Season is not null);
+
+    private string EpisodeOf(AttemptDto attempt) =>
+        Jobs.FirstOrDefault(j => j.Id == attempt.JobId) is { Season: { } season, Episode: { } episode }
+            ? $"S{season:00}E{episode:00}"
+            : "–";
+
+    private IEnumerable<AttemptDto> Visible => Attempts.OrderByDescending(a => a.At).Take(limit);
+}

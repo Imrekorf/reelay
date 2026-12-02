@@ -1,0 +1,27 @@
+@if (Error is not null)
+{
+    <div class="alert alert-error" role="alert">
+        <div>
+            <strong>@ToastService.TitleOf(Error)</strong>
+            <div>@ToastService.MessageOf(Error)</div>
+        </div>
+        <div class="alert-actions">
+            @if (Error is ReelayApiException { IsUnauthorized: true })
+            {
+                <a class="btn btn-sm" href="@LoginUrl" target="_top">Sign in again</a>
+            }
+            else if (OnRetry.HasDelegate)
+            {
+                <button class="btn btn-sm" @onclick="OnRetry">Retry</button>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Parameter] public Exception? Error { get; set; }
+    [Parameter] public EventCallback OnRetry { get; set; }
+
+    private string LoginUrl => $"account/login?returnUrl={Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri))}";
+}

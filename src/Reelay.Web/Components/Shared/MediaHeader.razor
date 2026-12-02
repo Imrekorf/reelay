@@ -1,0 +1,66 @@
+<section class="media-hero" style="@HeroStyle">
+    <div class="media-hero-inner">
+        <Poster Url="@Details.PosterUrl" Title="@Details.Title" Size="lg" />
+        <div class="media-info">
+            <h1>@Details.Title @if (Details.ReleaseDate is not null) { <span class="muted">(@Details.ReleaseDate.Value.Year)</span> }</h1>
+            <div class="media-facts">
+                <span class="chip">@Format.Kind(Details.Kind)</span>
+                @if (Details.Rating is > 0)
+                {
+                    <span class="rating">★ @Details.Rating.Value.ToString("0.0")</span>
+                }
+                <span>@Format.Date(Details.ReleaseDate)</span>
+                @if (Details.RuntimeMinutes is > 0)
+                {
+                    <span>@Format.Runtime(Details.RuntimeMinutes)</span>
+                }
+                @if (Details.Kind == MediaKindDto.Tv)
+                {
+                    <span>@Details.SeasonCount season@(Details.SeasonCount == 1 ? "" : "s") · @Details.EpisodeCount episodes</span>
+                }
+                @if (!string.IsNullOrEmpty(Details.ImdbId))
+                {
+                    <span class="muted">@Details.ImdbId</span>
+                }
+            </div>
+            @if (Details.Genres.Count > 0)
+            {
+                <div class="genres">
+                    @foreach (var g in Details.Genres)
+                    {
+                        <span class="chip chip-outline">@g</span>
+                    }
+                </div>
+            }
+            @if (!string.IsNullOrEmpty(Details.Overview))
+            {
+                <p class="overview">@Details.Overview</p>
+            }
+            <div class="media-stats">
+                <div class="stat">
+                    <span class="stat-value @(Available > 0 ? "good" : "bad")">@Available of @Sources.Count</span>
+                    <span class="stat-label">sources have it</span>
+                </div>
+                <div class="stat">
+                    <span class="stat-value">@(SubtitleLanguages.Count > 0 ? string.Join(", ", SubtitleLanguages) : "—")</span>
+                    <span class="stat-label">subtitles @(SubtitleLanguages.Count > 0 ? "available" : "(unknown)")</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public MediaDetailsDto Details { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<SourceAvailabilityDto> Sources { get; set; } = [];
+
+    private int Available => Sources.Count(s => s.Availability == "Available");
+
+    private IReadOnlyList<string> SubtitleLanguages =>
+        Details.SubtitleLanguages.Concat(Sources.SelectMany(s => s.SubtitleLanguages))
+            .Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l.ToLowerInvariant()).Distinct().Order().ToList();
+
+    private string? HeroStyle => string.IsNullOrEmpty(Details.BackdropUrl)
+        ? null
+        : $"--backdrop: url('{Details.BackdropUrl.Replace("'", "%27")}')";
+}

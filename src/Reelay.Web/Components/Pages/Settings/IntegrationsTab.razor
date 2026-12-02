@@ -1,0 +1,56 @@
+@inherits ReelayComponentBase
+
+<div class="toolbar">
+    <button class="btn btn-sm" disabled="@loading" @onclick="LoadAsync">@(loading ? "Checking…" : "Check again")</button>
+    <span class="muted small">Live check of every external service and tool the API depends on.</span>
+</div>
+
+<ErrorAlert Error="error" OnRetry="LoadAsync" />
+
+@if (items is null)
+{
+    @if (error is null)
+    {
+        <Loading Text="Checking integrations…" />
+    }
+}
+else
+{
+    <div class="integration-grid">
+        @foreach (var i in items)
+        {
+            <article class="card integration" @key="i.Name">
+                <div class="row-gap">
+                    <span class="dot @Tone(i)"></span>
+                    <h3>@i.Name</h3>
+                </div>
+                <div class="muted small">@Label(i)</div>
+                @if (!string.IsNullOrEmpty(i.Detail))
+                {
+                    <div class="small wrap">@i.Detail</div>
+                }
+            </article>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<IntegrationStatusDto>? items;
+    private Exception? error;
+    private bool loading;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        var result = await TryAsync(Api.GetIntegrationsHealthAsync, ex => error = ex);
+        if (result is not null) items = result;
+        loading = false;
+    }
+
+    private static string Tone(IntegrationStatusDto i) => !i.Configured ? "muted" : i.Reachable ? "good" : "bad";
+
+    private static string Label(IntegrationStatusDto i) => !i.Configured ? "Not configured" : i.Reachable ? "Reachable" : "Unreachable";
+}

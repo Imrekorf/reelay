@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+.git/
+data/
+tests/
+bruno/
+docs/
+config.ini
+*.db

@@ -13,7 +13,7 @@ structure.
 | Searches every provider, rates every stream, picks the best | Starts with the provider the user picked (or the one that delivered the previous episode), falls back to score-ranked auto only on failure. First acceptable stream wins. |
 | No memory between jobs | Every resolve/download attempt is recorded; providers get a credibility score; failing providers cool off. |
 | Seerr webhook only | REST API (Keycloak JWT or API key) + Blazor UI; Seerr is a future request source. |
-| Own segment prefetcher + FFmpeg | `yt-dlp` (fragments in parallel, `--impersonate chrome`, retries) + `ffmpeg` for remux/subtitle conversion, `ffprobe` for validation. |
+| Own segment prefetcher + FFmpeg | `yt-dlp` + **aria2c** (many parallel connections; yt-dlp native with `--impersonate chrome` for strict CDNs) + `ffmpeg` for remux/subtitle conversion, `ffprobe` for validation. |
 
 ## Solution layout
 
@@ -231,11 +231,15 @@ OpenAPI at `/openapi/v1.json` (+ Scalar UI in Development). Bruno collection in 
 
 ## Downloading
 
-`yt-dlp` (`Downloader:YtDlpPath`) with: the stream's headers (`--add-header`), `--impersonate <target>` when
-required, `-N Downloader:ConcurrentFragments`, `--retries`/`--fragment-retries`, `--ffmpeg-location`,
-`--newline --progress-template` (parsed into job progress, speed, ETA), output into the staging folder,
-remux into `Downloader:Container` (mkv default). Subtitles from the provider are downloaded with the same
-headers and converted to SRT with ffmpeg. `ffprobe` validates the result (duration ≥ `Validation:MinRuntimeRatio`
+`yt-dlp` (`Downloader:YtDlpPath`) resolves formats, drives the download and remuxes; the transfer itself is done by
+**aria2c** by default (`Downloader:ExternalDownloader = aria2c`, `Downloader:Aria2cConnections` parallel connections,
+HLS fragments and MP4 alike). yt-dlp's native downloader (`--downloader m3u8:native`, `--concurrent-fragments
+Downloader:ConcurrentFragments`, `--retry-sleep fragment:exp=1:30`) is used instead when:
+the stream needs TLS impersonation (`--impersonate`, which aria2c can't do), aria2c isn't installed, or as one retry
+when aria2c is blocked (403) on a stream. Other flags: the stream's headers (`--add-header`), `--retries`/
+`--fragment-retries`, `--ffmpeg-location`, `--newline --progress-template` (parsed into job progress, speed, ETA),
+output into the staging folder, remux into `Downloader:Container` (mkv default). Subtitles from the provider are
+downloaded with the same headers and converted to SRT with ffmpeg. `ffprobe` validates the result (duration ≥ `Validation:MinRuntimeRatio`
 × TMDB runtime, has video and audio). Signed URL expired (HTTP 403/410 mid-download) → re-resolve the same
 provider once before falling back.
 

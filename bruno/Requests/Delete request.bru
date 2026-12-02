@@ -1,0 +1,19 @@
+meta {
+  name: Delete request
+  type: http
+  seq: 8
+}
+
+delete {
+  url: {{baseUrl}}/api/requests/{{requestId}}
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 204
+}
+
+docs {
+  Admin only. Removes the request and its jobs (provider history is kept).
+}

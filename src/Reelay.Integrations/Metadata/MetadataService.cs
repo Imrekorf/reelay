@@ -1,0 +1,309 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Reelay.Contracts;
+using Reelay.Core.Options;
+using Reelay.Core.Services;
+using Reelay.Integrations.Omdb;
+using Reelay.Integrations.Options;
+using Reelay.Integrations.Tmdb;
+using Reelay.Providers.Abstractions;
+
+namespace Reelay.Integrations.Metadata;
+
+/// <summary>
+/// Search and details from TMDB; IMDb ids ("tt…", also inside an IMDb URL) go through TMDB /find and,
+/// when TMDB has nothing, OMDb (title + year → TMDB search). Details are cached because search → details →
+/// request hit the same data within minutes.
+/// </summary>
+public sealed partial class MetadataService(
+    ITmdbClient tmdb,
+    IOmdbClient omdb,
+    IMemoryCache cache,
+    IOptionsMonitor<TmdbOptions> tmdbOptions,
+    IOptionsMonitor<SearchOptions> searchOptions,
+    ILogger<MetadataService> logger,
+    TimeProvider? time = null) : IMetadataService
+{
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+    public async Task<IReadOnlyList<SearchResultDto>> SearchAsync(string query, CancellationToken cancellationToken)
+    {
+        var text = query?.Trim() ?? string.Empty;
+        if (text.Length == 0)
+            return [];
+
+        var max = Math.Max(1, searchOptions.CurrentValue.MaxResults);
+
+        if (TryGetImdbId(text) is { } imdbId)
+            return [.. (await SearchByImdbIdAsync(imdbId, cancellationToken)).Take(max)];
+
+        var results = await tmdb.SearchMultiAsync(text, cancellationToken);
+        return [.. results.Select(r => ToSearchResult(r, null)).OfType<SearchResultDto>().Take(max)];
+    }
+
+    /// <summary>"tt0133093", "https://www.imdb.com/title/tt0133093/" → "tt0133093"; anything else null.</summary>
+    internal static string? TryGetImdbId(string query)
+    {
+        var text = query.Trim();
+        if (text.Contains(' '))
+            return null;
+        var match = ImdbIdRegex().Match(text);
+        return match.Success ? match.Groups[1].Value.ToLowerInvariant() : null;
+    }
+
+    private async Task<IReadOnlyList<SearchResultDto>> SearchByImdbIdAsync(string imdbId, CancellationToken ct)
+    {
+        var found = new List<SearchResultDto>();
+
+        if (tmdb.IsConfigured)
+        {
+            var find = await tmdb.FindByImdbIdAsync(imdbId, ct);
+            if (find is not null)
+            {
+                found.AddRange(find.MovieResults.Select(m => { m.MediaType = "movie"; return ToSearchResult(m, imdbId); }).OfType<SearchResultDto>());
+                found.AddRange(find.TvResults.Select(t => { t.MediaType = "tv"; return ToSearchResult(t, imdbId); }).OfType<SearchResultDto>());
+
+                // An episode's IMDb id: offer the show.
+                foreach (var showId in find.TvEpisodeResults.Select(e => e.ShowId).OfType<int>().Distinct())
+                {
+                    if (found.Any(r => r.Kind == MediaKindDto.Tv && r.TmdbId == showId))
+                        continue;
+                    if (await GetDetailsAsync(MediaKind.Tv, showId, ct) is { } show)
+                        found.Add(new SearchResultDto(MediaKindDto.Tv, show.TmdbId, show.ImdbId, show.Title, show.Overview,
+                            show.ReleaseDate, show.PosterUrl, show.Rating));
+                }
+            }
+        }
+
+        if (found.Count > 0 || !omdb.IsConfigured)
+            return found;
+
+        // TMDB doesn't link this IMDb id (happens for new or obscure titles): ask OMDb for title and year.
+        OmdbTitle? title;
+        try
+        {
+            title = await omdb.GetByImdbIdAsync(imdbId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning("OMDb lookup of {ImdbId} failed: {Reason}", imdbId, Http.IntegrationHttp.Describe(ex));
+            return found;
+        }
+
+        if (title is null)
+            return found;
+
+        if (title.Type == "episode" && title.SeriesImdbId is { } seriesId && seriesId != imdbId)
+            return await SearchByImdbIdAsync(seriesId, ct);
+
+        var isTv = title.Type == "series";
+        if (tmdb.IsConfigured)
+        {
+            var candidates = isTv
+                ? await tmdb.SearchTvAsync(title.Title, title.Year, ct)
+                : await tmdb.SearchMovieAsync(title.Title, title.Year, ct);
+            if (candidates.FirstOrDefault() is { } best && ToSearchResult(best, imdbId) is { } result)
+                return [result with { Rating = result.Rating ?? title.ImdbRating }];
+        }
+
+        // Without a TMDB id the title can't be requested; nothing to return.
+        logger.LogInformation("{ImdbId} ({Title}) is not on TMDB.", imdbId, title.Title);
+        return found;
+    }
+
+    public async Task<MediaDetailsDto?> GetDetailsAsync(MediaKind kind, int tmdbId, CancellationToken cancellationToken)
+    {
+        var key = $"reelay:tmdb:details:{kind}:{tmdbId}:{tmdbOptions.CurrentValue.Language}";
+        if (cache.TryGetValue(key, out MediaDetailsDto? cached) && cached is not null)
+            return cached;
+
+        var details = kind == MediaKind.Movie
+            ? await GetMovieDetailsAsync(tmdbId, cancellationToken)
+            : await GetTvDetailsAsync(tmdbId, cancellationToken);
+
+        if (details is not null)
+            cache.Set(key, details, TimeSpan.FromMinutes(Math.Max(1, tmdbOptions.CurrentValue.CacheMinutes)));
+
+        return details;
+    }
+
+    private async Task<MediaDetailsDto?> GetMovieDetailsAsync(int id, CancellationToken ct)
+    {
+        var movie = await tmdb.GetMovieAsync(id, ct);
+        if (movie is null)
+            return null;
+
+        return new MediaDetailsDto(
+            MediaKindDto.Movie,
+            movie.Id,
+            NullIfEmpty(movie.ImdbId ?? movie.ExternalIds?.ImdbId),
+            movie.Title ?? $"TMDB {id}",
+            NullIfEmpty(movie.Overview),
+            ParseDate(movie.ReleaseDate),
+            ImageUrl(movie.PosterPath, poster: true),
+            ImageUrl(movie.BackdropPath, poster: false),
+            movie.Runtime is > 0 ? movie.Runtime : null,
+            [.. movie.Genres.Select(g => g.Name)],
+            Rating(movie.VoteAverage, movie.VoteCount),
+            0,
+            0,
+            [],
+            [],
+            []);
+    }
+
+    private async Task<MediaDetailsDto?> GetTvDetailsAsync(int id, CancellationToken ct)
+    {
+        var tv = await tmdb.GetTvAsync(id, ct);
+        if (tv is null)
+            return null;
+
+        var seasons = await LoadSeasonsAsync(tv, ct);
+        var today = DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime);
+        var seasonDtos = seasons.Select(s => MapSeason(s, today)).ToList();
+
+        // Specials (season 0) are listed, but not counted as part of the show.
+        var regular = seasonDtos.Where(s => s.Season > 0).ToList();
+
+        return new MediaDetailsDto(
+            MediaKindDto.Tv,
+            tv.Id,
+            NullIfEmpty(tv.ExternalIds?.ImdbId),
+            tv.Name ?? $"TMDB {id}",
+            NullIfEmpty(tv.Overview),
+            ParseDate(tv.FirstAirDate),
+            ImageUrl(tv.PosterPath, poster: true),
+            ImageUrl(tv.BackdropPath, poster: false),
+            TypicalEpisodeRuntime(tv, seasons),
+            [.. tv.Genres.Select(g => g.Name)],
+            Rating(tv.VoteAverage, tv.VoteCount),
+            regular.Count,
+            regular.Sum(s => s.EpisodeCount),
+            seasonDtos,
+            [],
+            []);
+    }
+
+    /// <summary>All seasons in parallel (bounded); a season that fails falls back to the summary without episodes.</summary>
+    private async Task<IReadOnlyList<TmdbSeason>> LoadSeasonsAsync(TmdbTv tv, CancellationToken ct)
+    {
+        using var gate = new SemaphoreSlim(Math.Max(1, tmdbOptions.CurrentValue.MaxParallelRequests));
+
+        var tasks = tv.Seasons.OrderBy(s => s.SeasonNumber).Select(async summary =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                var season = await tmdb.GetSeasonAsync(tv.Id, summary.SeasonNumber, ct);
+                if (season is not null)
+                {
+                    season.Name ??= summary.Name;
+                    return season;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger.LogWarning("TMDB season {Season} of {TvId} failed: {Reason}",
+                    summary.SeasonNumber, tv.Id, Http.IntegrationHttp.Describe(ex));
+            }
+            finally
+            {
+                gate.Release();
+            }
+
+            return new TmdbSeason { SeasonNumber = summary.SeasonNumber, Name = summary.Name };
+        });
+
+        return await Task.WhenAll(tasks);
+    }
+
+    private static SeasonDto MapSeason(TmdbSeason season, DateOnly today)
+    {
+        var episodes = season.Episodes
+            .OrderBy(e => e.EpisodeNumber)
+            .Select(e =>
+            {
+                var airDate = ParseDate(e.AirDate);
+                return new EpisodeDto(season.SeasonNumber, e.EpisodeNumber, NullIfEmpty(e.Name), airDate,
+                    e.Runtime is > 0 ? e.Runtime : null, airDate is { } d && d <= today);
+            })
+            .ToList();
+
+        return new SeasonDto(season.SeasonNumber, season.Name, episodes.Count, episodes);
+    }
+
+    /// <summary>
+    /// episode_run_time is mostly empty nowadays; the median of the episodes' runtimes is the robust answer,
+    /// then the last aired episode.
+    /// </summary>
+    internal static int? TypicalEpisodeRuntime(TmdbTv tv, IEnumerable<TmdbSeason> seasons)
+    {
+        var declared = tv.EpisodeRunTime.Where(r => r > 0).ToList();
+        if (declared.Count > 0)
+            return Median(declared);
+
+        var runtimes = seasons.Where(s => s.SeasonNumber > 0)
+            .SelectMany(s => s.Episodes)
+            .Select(e => e.Runtime ?? 0)
+            .Where(r => r > 0)
+            .ToList();
+        if (runtimes.Count > 0)
+            return Median(runtimes);
+
+        return tv.LastEpisodeToAir?.Runtime is > 0 ? tv.LastEpisodeToAir.Runtime : null;
+    }
+
+    private static int Median(List<int> values)
+    {
+        values.Sort();
+        return values[values.Count / 2];
+    }
+
+    private SearchResultDto? ToSearchResult(TmdbSearchItem item, string? imdbId)
+    {
+        var kind = item.MediaType switch
+        {
+            "movie" => MediaKindDto.Movie,
+            "tv" => MediaKindDto.Tv,
+            _ => (MediaKindDto?)null,
+        };
+        if (kind is null)
+            return null;
+
+        var title = kind == MediaKindDto.Movie ? item.Title : item.Name;
+        return new SearchResultDto(
+            kind.Value,
+            item.Id,
+            imdbId,
+            title ?? item.Title ?? item.Name ?? $"TMDB {item.Id}",
+            NullIfEmpty(item.Overview),
+            ParseDate(kind == MediaKindDto.Movie ? item.ReleaseDate : item.FirstAirDate),
+            ImageUrl(item.PosterPath, poster: true),
+            Rating(item.VoteAverage, item.VoteCount));
+    }
+
+    private string? ImageUrl(string? path, bool poster)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+
+        var o = tmdbOptions.CurrentValue;
+        var size = poster ? o.PosterSize : o.BackdropSize;
+        return $"{o.ImageBaseUrl.TrimEnd('/')}/{(string.IsNullOrWhiteSpace(size) ? "original" : size.Trim('/'))}/{path.TrimStart('/')}";
+    }
+
+    private static double? Rating(double? average, int? count) =>
+        average is > 0 && count is not 0 ? Math.Round(average.Value, 1) : null;
+
+    /// <summary>TMDB sends empty strings for unknown dates.</summary>
+    internal static DateOnly? ParseDate(string? value) =>
+        DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
+
+    private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+
+    [GeneratedRegex(@"(?:^|[/=])(tt\d{6,10})(?:$|[/?#&])", RegexOptions.IgnoreCase)]
+    private static partial Regex ImdbIdRegex();
+}

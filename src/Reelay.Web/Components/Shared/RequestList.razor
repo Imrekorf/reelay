@@ -1,0 +1,54 @@
+<ul class="request-list">
+    @foreach (var r in Items)
+    {
+        <li @key="r.Id">
+            <a class="request-row" href="requests/@r.Id">
+                <Poster Url="@r.PosterUrl" Title="@r.Title" Size="xs" />
+                <div class="request-main">
+                    <div class="request-title">
+                        <span class="title">@r.Title</span>
+                        @if (r.Year is not null)
+                        {
+                            <span class="muted">(@r.Year)</span>
+                        }
+                        <span class="chip">@Format.Kind(r.Kind)</span>
+                    </div>
+                    <div class="request-meta muted">
+                        <RelativeTime At="r.CreatedAt" />
+                        @if (!string.IsNullOrEmpty(r.RequestedBy))
+                        {
+                            <span>· by @r.RequestedBy</span>
+                        }
+                        @if (!string.IsNullOrEmpty(r.CurrentProviderKey ?? r.PreferredProviderKey))
+                        {
+                            <span>· via @(r.CurrentProviderKey ?? r.PreferredProviderKey)</span>
+                        }
+                        @if (r.JobCount > 1)
+                        {
+                            <span>· @r.CompletedJobs/@r.JobCount done@(r.FailedJobs > 0 ? $", {r.FailedJobs} failed" : "")</span>
+                        }
+                    </div>
+                    @if (r.Status is RequestStatusDto.Active or RequestStatusDto.Pending)
+                    {
+                        <ProgressBar Value="r.Progress" Active="r.Status == RequestStatusDto.Active" />
+                    }
+                </div>
+                <div class="request-side">
+                    <StatusBadge Status="@r.Status.ToString()" />
+                    @if (r.Status is RequestStatusDto.Active)
+                    {
+                        <span class="muted small">@Format.Percent(r.Progress)</span>
+                    }
+                    else if (r.CompletedAt is not null)
+                    {
+                        <span class="muted small"><RelativeTime At="r.CompletedAt" /></span>
+                    }
+                </div>
+            </a>
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<RequestSummaryDto> Items { get; set; } = [];
+}

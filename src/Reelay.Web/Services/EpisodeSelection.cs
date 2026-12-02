@@ -1,0 +1,111 @@
+using Reelay.Contracts;
+
+namespace Reelay.Web.Services;
+
+public enum SelectionState { None, Partial, All }
+
+/// <summary>
+/// Season/episode selection on the media page. Unaired episodes can't be selected. Seasons without an episode
+/// list (only a count) can be selected as a whole and are sent as "whole season".
+/// </summary>
+public sealed class EpisodeSelection
+{
+    private readonly Dictionary<int, SeasonDto> seasons;
+    private readonly Dictionary<int, SortedSet<int>> selected = [];
+    private readonly HashSet<int> wholeSeasons = [];
+
+    public EpisodeSelection(IEnumerable<SeasonDto> seasons) =>
+        this.seasons = seasons.GroupBy(s => s.Season).ToDictionary(g => g.Key, g => g.First());
+
+    public event Action? Changed;
+
+    public int Count => selected.Values.Sum(s => s.Count) + wholeSeasons.Sum(s => seasons[s].EpisodeCount);
+
+    public bool IsEmpty => Count == 0 && wholeSeasons.Count == 0;
+
+    public bool IsSelected(int season, int episode) =>
+        selected.TryGetValue(season, out var eps) && eps.Contains(episode);
+
+    public bool CanSelect(int season, int episode) =>
+        seasons.TryGetValue(season, out var s) && s.Episodes.Any(e => e.Episode == episode && e.Aired);
+
+    public bool HasEpisodeList(int season) => seasons.TryGetValue(season, out var s) && s.Episodes.Count > 0;
+
+    public bool IsSelectable(int season) =>
+        seasons.TryGetValue(season, out var s) && (s.Episodes.Count == 0 ? s.EpisodeCount > 0 : s.Episodes.Any(e => e.Aired));
+
+    public void SetEpisode(int season, int episode, bool on)
+    {
+        if (!CanSelect(season, episode)) return;
+        if (on)
+        {
+            if (!selected.TryGetValue(season, out var eps)) selected[season] = eps = [];
+            eps.Add(episode);
+        }
+        else if (selected.TryGetValue(season, out var eps))
+        {
+            eps.Remove(episode);
+            if (eps.Count == 0) selected.Remove(season);
+        }
+        Changed?.Invoke();
+    }
+
+    public void Toggle(int season, int episode) => SetEpisode(season, episode, !IsSelected(season, episode));
+
+    public SelectionState GetSeasonState(int season)
+    {
+        if (!seasons.TryGetValue(season, out var s)) return SelectionState.None;
+        if (s.Episodes.Count == 0) return wholeSeasons.Contains(season) ? SelectionState.All : SelectionState.None;
+
+        var aired = s.Episodes.Count(e => e.Aired);
+        var count = selected.TryGetValue(season, out var eps) ? eps.Count : 0;
+        return count == 0 ? SelectionState.None : count >= aired ? SelectionState.All : SelectionState.Partial;
+    }
+
+    public void SetSeason(int season, bool on)
+    {
+        if (!seasons.TryGetValue(season, out var s)) return;
+        if (s.Episodes.Count == 0)
+        {
+            if (on && s.EpisodeCount > 0) wholeSeasons.Add(season); else wholeSeasons.Remove(season);
+        }
+        else if (on)
+        {
+            var aired = s.Episodes.Where(e => e.Aired).Select(e => e.Episode).ToList();
+            if (aired.Count > 0) selected[season] = new SortedSet<int>(aired);
+        }
+        else
+        {
+            selected.Remove(season);
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Select every aired episode. Specials (season 0) only when asked.</summary>
+    public void SelectAllAired(bool includeSpecials = false)
+    {
+        foreach (var season in seasons.Keys.Where(s => includeSpecials || s != 0))
+            SetSeason(season, true);
+    }
+
+    public void Clear()
+    {
+        selected.Clear();
+        wholeSeasons.Clear();
+        Changed?.Invoke();
+    }
+
+    /// <summary>First selected (season, episode), used for "Check sources" on TV.</summary>
+    public (int Season, int Episode)? First()
+    {
+        var first = selected.OrderBy(kv => kv.Key).FirstOrDefault();
+        return first.Value is { Count: > 0 } ? (first.Key, first.Value.Min) : null;
+    }
+
+    /// <summary>The request payload: explicit episode lists; seasons without an episode list as whole seasons.</summary>
+    public IReadOnlyList<SeasonSelectionDto> ToRequest() =>
+        selected.Select(kv => new SeasonSelectionDto(kv.Key, kv.Value.ToList()))
+            .Concat(wholeSeasons.Select(s => new SeasonSelectionDto(s)))
+            .OrderBy(s => s.Season)
+            .ToList();
+}

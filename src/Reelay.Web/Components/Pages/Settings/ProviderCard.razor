@@ -1,0 +1,138 @@
+@inherits ReelayComponentBase
+
+<article class="card provider-card @(Provider.IsEnabled ? "" : "disabled")">
+    <header class="card-header">
+        <div>
+            <h3>@Provider.DisplayName</h3>
+            <div class="muted small">
+                <code>@Provider.Key</code>
+                @if (Provider.SupportsMovies) { <span class="chip">Movies</span> }
+                @if (Provider.SupportsTv) { <span class="chip">TV</span> }
+                @if (Provider.IsPlugin) { <span class="chip chip-outline">Plugin</span> }
+            </div>
+        </div>
+        <label class="switch" title="@(Provider.IsEnabled ? "Enabled" : "Disabled")">
+            <input type="checkbox" checked="@Provider.IsEnabled" disabled="@busy" @onchange="e => SetEnabledAsync(e.Value is true)" />
+            <span class="switch-track"></span>
+        </label>
+    </header>
+
+    @if (Provider.CooldownUntil is { } until && until > DateTimeOffset.UtcNow)
+    {
+        <div class="alert alert-warn small">Cooling down until @Format.Absolute(until) (<RelativeTime At="until" />)</div>
+    }
+
+    <div class="scores">
+        <ScoreBar Label="Score" Value="Provider.Score" />
+        <ScoreBar Label="Reliability" Value="Provider.Reliability" />
+        <ScoreBar Label="Speed" Value="Provider.Speed" />
+        <ScoreBar Label="Availability" Value="Provider.Availability" />
+    </div>
+
+    <dl class="facts compact">
+        <div><dt>Attempts</dt><dd>@Stats.Attempts</dd></div>
+        <div><dt>Success / fail</dt><dd>@Stats.Successes / @Stats.Failures</dd></div>
+        <div><dt>Not available</dt><dd>@Stats.NotAvailable</dd></div>
+        <div><dt>Median resolve</dt><dd>@Format.Milliseconds(Stats.MedianResolveMs)</dd></div>
+        <div><dt>Median download</dt><dd>@(Stats.MedianDownloadSeconds is null ? "—" : Format.Duration(TimeSpan.FromSeconds(Stats.MedianDownloadSeconds.Value)))</dd></div>
+        <div><dt>Avg speed</dt><dd>@Format.Speed(Stats.AverageBytesPerSecond)</dd></div>
+        <div><dt>Last success</dt><dd><RelativeTime At="Stats.LastSuccessAt" /></dd></div>
+        <div><dt>Last failure</dt><dd><RelativeTime At="Stats.LastFailureAt" /></dd></div>
+    </dl>
+
+    @if (Provider.Settings.Count > 0)
+    {
+        <details class="provider-settings">
+            <summary>Settings (@Provider.Settings.Count@(Provider.Settings.Any(s => s.IsOverridden) ? ", customised" : ""))</summary>
+            @foreach (var s in Provider.Settings)
+            {
+                <div class="field" @key="s.Name">
+                    <label for="@FieldId(s)">
+                        @s.Name
+                        @if (s.IsOverridden) { <span class="chip chip-accent">custom</span> }
+                    </label>
+                    <div class="input-row">
+                        <input id="@FieldId(s)" class="input" type="@(s.IsSecret ? "password" : "text")" autocomplete="off"
+                               placeholder="@Placeholder(s)" value="@Edited(s)"
+                               @onchange="e => edits[s.Name] = e.Value?.ToString()" />
+                        @if (s.IsOverridden)
+                        {
+                            <button class="btn btn-sm btn-ghost" disabled="@busy" title="Back to @(s.DefaultValue ?? "default")"
+                                    @onclick="() => ResetAsync(s.Name)">Reset</button>
+                        }
+                    </div>
+                    <small class="muted">@s.Description @(s.DefaultValue is null || s.IsSecret ? "" : $"Default: {s.DefaultValue}")</small>
+                </div>
+            }
+            <div class="row-gap">
+                <button class="btn btn-sm btn-primary" disabled="@(busy || !HasEdits)" @onclick="SaveAsync">Save</button>
+                @if (HasEdits)
+                {
+                    <button class="btn btn-sm btn-ghost" @onclick="() => edits.Clear()">Discard</button>
+                }
+                @if (Provider.Settings.Any(s => s.IsOverridden))
+                {
+                    <ConfirmButton Text="Reset all to default" ConfirmText="Reset all" Class="btn-ghost" OnConfirm="ResetAllAsync" />
+                }
+            </div>
+        </details>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public ProviderDto Provider { get; set; } = default!;
+    [Parameter] public EventCallback<ProviderDto?> OnChanged { get; set; }
+
+    private readonly Dictionary<string, string?> edits = [];
+    private bool busy;
+
+    private ProviderStatsDto Stats => Provider.Stats;
+
+    // Secret values come back masked: an empty field means "unchanged".
+    private bool HasEdits => edits.Any(e => Provider.Settings.FirstOrDefault(s => s.Name == e.Key) is { } s &&
+                                            (s.IsSecret ? !string.IsNullOrEmpty(e.Value) : e.Value != (s.Value ?? "")));
+
+    private string FieldId(ProviderSettingDto s) => $"p-{Provider.Key}-{s.Name}";
+
+    private string? Edited(ProviderSettingDto s) =>
+        edits.TryGetValue(s.Name, out var v) ? v : s.IsSecret ? "" : s.Value;
+
+    private static string Placeholder(ProviderSettingDto s) =>
+        s.IsSecret ? (string.IsNullOrEmpty(s.Value) ? "not set" : "•••• (unchanged)") : s.DefaultValue ?? "";
+
+    private Task SetEnabledAsync(bool enabled) =>
+        UpdateAsync(new UpdateProviderDto(IsEnabled: enabled), enabled ? "Provider enabled" : "Provider disabled");
+
+    private Task SaveAsync()
+    {
+        var changes = edits
+            .Where(e => Provider.Settings.FirstOrDefault(s => s.Name == e.Key) is { } s &&
+                        (s.IsSecret ? !string.IsNullOrEmpty(e.Value) : e.Value != (s.Value ?? "")))
+            .ToDictionary(e => e.Key, e => string.IsNullOrEmpty(e.Value) ? null : e.Value);
+        return UpdateAsync(new UpdateProviderDto(Settings: changes), "Settings saved");
+    }
+
+    private Task ResetAsync(string name) =>
+        UpdateAsync(new UpdateProviderDto(Settings: new Dictionary<string, string?> { [name] = null }), $"{name} reset");
+
+    private Task ResetAllAsync() =>
+        UpdateAsync(new UpdateProviderDto(Settings: Provider.Settings.Where(s => s.IsOverridden)
+            .ToDictionary(s => s.Name, _ => (string?)null)), "Settings reset to default");
+
+    private async Task UpdateAsync(UpdateProviderDto update, string message)
+    {
+        busy = true;
+        var ok = false;
+        ProviderDto? updated = null;
+        await TryAsync(async ct =>
+        {
+            updated = await Api.UpdateProviderAsync(Provider.Key, update, ct);
+            ok = true;
+        });
+        busy = false;
+        if (!ok) return;
+        edits.Clear();
+        Toasts.Success(message, Provider.DisplayName);
+        await OnChanged.InvokeAsync(updated);
+    }
+}

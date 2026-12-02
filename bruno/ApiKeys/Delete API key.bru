@@ -1,0 +1,19 @@
+meta {
+  name: Delete API key
+  type: http
+  seq: 3
+}
+
+delete {
+  url: {{baseUrl}}/api/apikeys/{{apiKeyId}}
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 204
+}
+
+docs {
+  Revokes the key immediately.
+}

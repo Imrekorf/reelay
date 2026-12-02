@@ -1,0 +1,12 @@
+@page "/account/logged-out"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout MinimalLayout
+
+<PageTitle>Signed out</PageTitle>
+
+<section class="empty-state">
+    <h1>You are signed out</h1>
+    <p>See you next time.</p>
+    <a class="btn btn-primary" href="account/login">Sign in again</a>
+</section>

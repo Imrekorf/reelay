@@ -1,0 +1,9 @@
+{
+  "version": "1",
+  "name": "Reelay",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git"
+  ]
+}

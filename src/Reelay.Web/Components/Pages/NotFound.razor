@@ -1,5 +1,10 @@
-﻿@page "/not-found"
-@layout MainLayout
+@page "/not-found"
+@attribute [AllowAnonymous]
 
-<h3>Not Found</h3>
-<p>Sorry, the content you are looking for does not exist.</p>
+<PageTitle>Not found</PageTitle>
+
+<section class="empty-state">
+    <h1>Not found</h1>
+    <p>There is nothing at this address.</p>
+    <a class="btn" href="">Back to requests</a>
+</section>

@@ -1,0 +1,26 @@
+meta {
+  name: Error - invalid role
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/apikeys
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "name": "broken",
+    "role": "root"
+  }
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  Role must be User or Admin.
+}

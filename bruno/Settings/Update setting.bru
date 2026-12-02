@@ -1,0 +1,25 @@
+meta {
+  name: Update setting
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{baseUrl}}/api/settings/Selection:MinHeight
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "value": "1080"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Saves a database override; applies without restart.
+}

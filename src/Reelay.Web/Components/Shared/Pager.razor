@@ -1,0 +1,17 @@
+@if (Pages > 1)
+{
+    <nav class="pager" aria-label="Pages">
+        <button class="btn btn-sm btn-ghost" disabled="@(Page <= 1)" @onclick="() => OnPage.InvokeAsync(Page - 1)">‹ Prev</button>
+        <span class="muted">Page @Page of @Pages · @Total total</span>
+        <button class="btn btn-sm btn-ghost" disabled="@(Page >= Pages)" @onclick="() => OnPage.InvokeAsync(Page + 1)">Next ›</button>
+    </nav>
+}
+
+@code {
+    [Parameter] public int Page { get; set; }
+    [Parameter] public int PageSize { get; set; }
+    [Parameter] public int Total { get; set; }
+    [Parameter] public EventCallback<int> OnPage { get; set; }
+
+    private int Pages => PageSize <= 0 ? 1 : (int)Math.Ceiling(Total / (double)PageSize);
+}

@@ -1,0 +1,8 @@
+@inject NavigationManager Nav
+
+<Loading Text="Redirecting to sign-in…" />
+
+@code {
+    protected override void OnInitialized() =>
+        Nav.NavigateTo($"account/login?returnUrl={Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri))}", forceLoad: true);
+}

@@ -1,0 +1,26 @@
+meta {
+  name: Create API key
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/apikeys
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "name": "automation",
+    "role": "User"
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  Role `User` or `Admin`. The response `secret` is the only time the key is shown; send it as `X-Api-Key`.
+}

@@ -1,0 +1,13 @@
+<div class="score">
+    <span class="score-label">@Label</span>
+    <div class="score-track"><div class="score-fill @Tone" style="width:@(Pct)%"></div></div>
+    <span class="score-value">@Pct</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public double Value { get; set; }
+
+    private int Pct => (int)Math.Round(Math.Clamp(Value, 0, 1) * 100);
+    private string Tone => Pct >= 70 ? "good" : Pct >= 40 ? "ok" : "bad";
+}

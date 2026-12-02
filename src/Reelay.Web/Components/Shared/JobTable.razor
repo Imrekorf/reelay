@@ -1,0 +1,81 @@
+@if (Jobs.Count == 0)
+{
+    <p class="muted pad">No jobs.</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table jobs">
+            <thead>
+                <tr>
+                    <th></th><th>Status</th><th>Progress</th><th>Provider</th><th>Attempts</th>
+                    <th>Quality</th><th>Size</th><th>Download time</th><th>Finished</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var j in Jobs.OrderBy(j => j.Season).ThenBy(j => j.Episode))
+                {
+                    var open = expanded.Contains(j.Id);
+                    <tr @key="j.Id" class="clickable @(open ? "open" : "")" @onclick="() => Toggle(j.Id)">
+                        <td>
+                            <span class="ep-code">@Format.Episode(j.Season, j.Episode)</span>
+                            @if (!string.IsNullOrEmpty(j.EpisodeTitle))
+                            {
+                                <span class="muted small block">@j.EpisodeTitle</span>
+                            }
+                        </td>
+                        <td><StatusBadge Status="@j.Status.ToString()" Title="@j.LastError" /></td>
+                        <td class="progress-cell">
+                            <ProgressBar Value="j.Progress" Active="IsRunning(j)" Failed="j.Status == JobStatusDto.Failed" />
+                            <span class="muted small">
+                                @Format.Percent(j.Progress)
+                                @if (j.Status == JobStatusDto.Downloading)
+                                {
+                                    <span> · @Format.Speed(j.Speed) · ETA @Format.Duration(j.Eta)</span>
+                                }
+                            </span>
+                        </td>
+                        <td>@(j.ProviderKey ?? "—")</td>
+                        <td>@j.Attempts</td>
+                        <td>@Format.Height(j.Height)</td>
+                        <td>@Format.Bytes(j.SizeBytes)</td>
+                        <td>@Format.Duration(j.DownloadDuration)</td>
+                        <td class="muted"><RelativeTime At="j.CompletedAt" /></td>
+                    </tr>
+                    @if (open)
+                    {
+                        <tr class="detail-row">
+                            <td colspan="9">
+                                <dl class="facts">
+                                    <div><dt>Created</dt><dd>@Format.Absolute(j.CreatedAt)</dd></div>
+                                    <div><dt>Started</dt><dd>@Format.Absolute(j.StartedAt)</dd></div>
+                                    <div><dt>Completed</dt><dd>@Format.Absolute(j.CompletedAt)</dd></div>
+                                    <div><dt>Download time</dt><dd>@Format.Duration(j.DownloadDuration)</dd></div>
+                                    <div><dt>Source</dt><dd>@(j.ProviderKey ?? "—")</dd></div>
+                                    <div><dt>File</dt><dd class="wrap">@(j.OutputPath ?? "—")</dd></div>
+                                    @if (!string.IsNullOrEmpty(j.LastError))
+                                    {
+                                        <div class="full"><dt>Last error</dt><dd class="error-text wrap">@j.LastError</dd></div>
+                                    }
+                                </dl>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<JobDto> Jobs { get; set; } = [];
+
+    private readonly HashSet<Guid> expanded = [];
+
+    private void Toggle(Guid id)
+    {
+        if (!expanded.Remove(id)) expanded.Add(id);
+    }
+
+    private static bool IsRunning(JobDto j) => j.Status is JobStatusDto.Resolving or JobStatusDto.Downloading or JobStatusDto.Importing;
+}

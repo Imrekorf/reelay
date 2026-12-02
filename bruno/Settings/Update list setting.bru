@@ -1,0 +1,25 @@
+meta {
+  name: Update list setting
+  type: http
+  seq: 5
+}
+
+put {
+  url: {{baseUrl}}/api/settings/Downloader:SubtitleLanguages
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "value": "en,de,nl"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Lists are comma separated.
+}

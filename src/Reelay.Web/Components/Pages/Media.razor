@@ -1,0 +1,179 @@
+@page "/media/{Kind}/{TmdbId:int}"
+@inherits ReelayComponentBase
+
+<PageTitle>@PageTitle(details?.Title ?? "Media")</PageTitle>
+
+<ErrorAlert Error="error" OnRetry="LoadAsync" />
+
+@if (details is null)
+{
+    @if (error is null)
+    {
+        <Loading Text="Loading details and checking sources…" />
+    }
+}
+else
+{
+    <MediaHeader Details="details" Sources="Sources" />
+
+    @if (allowed.Count > 0)
+    {
+        <p class="muted small">Limited to: @string.Join(", ", allowed.Select(ProviderName)) · <a href="@($"media/{Kind}/{TmdbId}")">use all providers</a></p>
+    }
+
+    <SourcesPanel Sources="Sources" Checking="checking" FullCheck="fullSources is not null" OnCheck="CheckSourcesAsync"
+                  Context="@CheckContext" />
+
+    @if (details.Kind == MediaKindDto.Tv && selection is not null)
+    {
+        <EpisodePicker Seasons="details.Seasons" Selection="selection" OnChanged="@(() => { })" />
+    }
+
+    <section class="panel request-panel">
+        <div class="panel-header"><h2>Request</h2></div>
+        <div class="request-form">
+            <label class="field">
+                <span>Provider</span>
+                <select class="input" @bind="preferredProvider">
+                    <option value="">Auto-select (recommended)</option>
+                    @if (AvailableOptions.Count > 0)
+                    {
+                        <optgroup label="Available">
+                            @foreach (var o in AvailableOptions)
+                            {
+                                <option value="@o.Key">@o.Label</option>
+                            }
+                        </optgroup>
+                    }
+                    @if (UncheckedOptions.Count > 0)
+                    {
+                        <optgroup label="Not confirmed">
+                            @foreach (var o in UncheckedOptions)
+                            {
+                                <option value="@o.Key">@o.Label</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+            </label>
+            <div class="request-summary muted">
+                @if (details.Kind == MediaKindDto.Tv)
+                {
+                    @(selection is null || selection.IsEmpty ? "Select episodes above." : $"{selection.Count} episode(s) selected.")
+                }
+                else
+                {
+                    @($"{details.Title}{(details.ReleaseDate is null ? "" : $" ({details.ReleaseDate.Value.Year})")}")
+                }
+            </div>
+            <button class="btn btn-primary" disabled="@(!CanSubmit)" @onclick="SubmitAsync">
+                @(submitting ? "Requesting…" : "Request download")
+            </button>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public string Kind { get; set; } = "";
+    [Parameter] public int TmdbId { get; set; }
+    [SupplyParameterFromQuery(Name = "providers")] public string? ProvidersCsv { get; set; }
+
+    private MediaKindDto kind;
+    private MediaDetailsDto? details;
+    private IReadOnlyList<ProviderDto> providers = [];
+    private IReadOnlyList<SourceAvailabilityDto>? fullSources;
+    private IReadOnlyList<string> allowed = [];
+    private EpisodeSelection? selection;
+    private string preferredProvider = "";
+    private bool checking;
+    private bool submitting;
+    private Exception? error;
+    private string? loadedKey;
+
+    private IReadOnlyList<SourceAvailabilityDto> Sources => fullSources ?? details?.Sources ?? [];
+
+    private string? CheckContext =>
+        details?.Kind == MediaKindDto.Tv && selection?.First() is { } f ? Format.Episode(f.Season, f.Episode) : details?.Kind == MediaKindDto.Tv ? "S01E01" : null;
+
+    private bool CanSubmit => details is not null && !submitting &&
+                              (details.Kind == MediaKindDto.Movie || selection is { IsEmpty: false });
+
+    private sealed record ProviderOption(string Key, string Label);
+
+    private List<ProviderOption> AvailableOptions => OptionsWhere(s => s.Availability == "Available");
+
+    private List<ProviderOption> UncheckedOptions => OptionsWhere(s => s.Availability == "Unknown");
+
+    private List<ProviderOption> OptionsWhere(Func<SourceAvailabilityDto, bool> predicate) =>
+        Sources.Where(predicate)
+            .Select(s => (Source: s, Provider: providers.FirstOrDefault(p => p.Key == s.ProviderKey)))
+            .OrderByDescending(x => x.Provider?.Score ?? 0)
+            .Select(x => new ProviderOption(x.Source.ProviderKey,
+                $"{x.Source.ProviderName} — score {Format.Percent(x.Provider?.Score)}{(x.Source.Height is > 0 ? $" · {x.Source.Height}p" : "")}"))
+            .ToList();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{Kind}/{TmdbId}?{ProvidersCsv}";
+        if (key == loadedKey) return;
+        loadedKey = key;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        details = null;
+        fullSources = null;
+        selection = null;
+        preferredProvider = "";
+        if (!Format.TryParseKind(Kind, out kind))
+        {
+            error = new ReelayApiException(404, "Unknown media type", $"'{Kind}' is not movie or tv.");
+            return;
+        }
+
+        allowed = Format.SplitCsv(ProvidersCsv);
+        var providersTask = TryAsync(Api.GetProvidersAsync, _ => { });
+        details = await TryAsync(ct => Api.GetMediaAsync(kind, TmdbId, allowed, ct), ex => error = ex);
+        providers = await providersTask ?? [];
+        if (details?.Kind == MediaKindDto.Tv) selection = new EpisodeSelection(details.Seasons);
+    }
+
+    private string ProviderName(string key) => providers.FirstOrDefault(p => p.Key == key)?.DisplayName ?? key;
+
+    private async Task CheckSourcesAsync()
+    {
+        if (details is null) return;
+        checking = true;
+        var first = selection?.First();
+        var result = await TryAsync(ct => Api.GetSourcesAsync(kind, TmdbId, first?.Season, first?.Episode, allowed, ct));
+        if (result is not null)
+        {
+            fullSources = result;
+            if (preferredProvider != "" && !result.Any(s => s.ProviderKey == preferredProvider && s.Availability != "NotAvailable"))
+                preferredProvider = "";
+        }
+        checking = false;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (!CanSubmit || details is null) return;
+        submitting = true;
+        var request = new CreateRequestDto(
+            details.Kind,
+            details.TmdbId,
+            details.Kind == MediaKindDto.Tv ? selection!.ToRequest() : null,
+            string.IsNullOrEmpty(preferredProvider) ? null : preferredProvider,
+            allowed.Count > 0 ? allowed : null);
+
+        var id = await TryAsync(ct => Api.CreateRequestAsync(request, ct));
+        submitting = false;
+        if (id != Guid.Empty)
+        {
+            Toasts.Success("Request created", details.Title);
+            Nav.NavigateTo($"requests/{id}");
+        }
+    }
+}

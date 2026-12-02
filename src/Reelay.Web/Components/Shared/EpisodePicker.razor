@@ -1,0 +1,74 @@
+<section class="panel">
+    <div class="panel-header">
+        <h2>Episodes</h2>
+        <div class="row-gap">
+            <span class="muted small">@Selection.Count selected</span>
+            <button class="btn btn-sm" @onclick="SelectAllAsync">Select all aired</button>
+            <button class="btn btn-sm btn-ghost" disabled="@Selection.IsEmpty" @onclick="ClearAsync">Clear</button>
+        </div>
+    </div>
+
+    @foreach (var season in Seasons.OrderBy(s => s.Season == 0 ? int.MaxValue : s.Season))
+    {
+        var state = Selection.GetSeasonState(season.Season);
+        var open = expanded.Contains(season.Season);
+        <div class="season @(open ? "open" : "")" @key="season.Season">
+            <div class="season-header">
+                <label class="check">
+                    <input type="checkbox" checked="@(state == SelectionState.All)"
+                           disabled="@(!Selection.IsSelectable(season.Season))"
+                           @onchange="e => SetSeasonAsync(season.Season, e.Value is true)" />
+                    <TriState State="state" />
+                    <span class="season-name">@(season.Name ?? (season.Season == 0 ? "Specials" : $"Season {season.Season}"))</span>
+                </label>
+                <span class="muted small">@AiredText(season)</span>
+                @if (Selection.HasEpisodeList(season.Season))
+                {
+                    <button class="btn btn-sm btn-ghost" @onclick="() => ToggleExpand(season.Season)">@(open ? "Hide" : "Episodes")</button>
+                }
+            </div>
+            @if (open)
+            {
+                <ul class="episode-list">
+                    @foreach (var ep in season.Episodes.OrderBy(e => e.Episode))
+                    {
+                        <li class="@(ep.Aired ? "" : "unaired")" @key="ep.Episode">
+                            <label class="check">
+                                <input type="checkbox" checked="@Selection.IsSelected(ep.Season, ep.Episode)" disabled="@(!ep.Aired)"
+                                       @onchange="e => SetEpisodeAsync(ep.Season, ep.Episode, e.Value is true)" />
+                                <span class="ep-code">@Format.Episode(ep.Season, ep.Episode)</span>
+                                <span class="ep-title">@(ep.Title ?? $"Episode {ep.Episode}")</span>
+                            </label>
+                            <span class="muted small">@(ep.Aired ? Format.Date(ep.AirDate) : ep.AirDate is null ? "not aired" : $"airs {Format.Date(ep.AirDate)}")</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<SeasonDto> Seasons { get; set; } = [];
+    [Parameter, EditorRequired] public EpisodeSelection Selection { get; set; } = default!;
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private readonly HashSet<int> expanded = [];
+
+    private void ToggleExpand(int season)
+    {
+        if (!expanded.Remove(season)) expanded.Add(season);
+    }
+
+    private static string AiredText(SeasonDto s)
+    {
+        if (s.Episodes.Count == 0) return $"{s.EpisodeCount} episodes";
+        var aired = s.Episodes.Count(e => e.Aired);
+        return aired == s.Episodes.Count ? $"{aired} episodes" : $"{aired} of {s.Episodes.Count} aired";
+    }
+
+    private Task SetSeasonAsync(int season, bool on) { Selection.SetSeason(season, on); return OnChanged.InvokeAsync(); }
+    private Task SetEpisodeAsync(int season, int episode, bool on) { Selection.SetEpisode(season, episode, on); return OnChanged.InvokeAsync(); }
+    private Task SelectAllAsync() { Selection.SelectAllAired(); return OnChanged.InvokeAsync(); }
+    private Task ClearAsync() { Selection.Clear(); return OnChanged.InvokeAsync(); }
+}

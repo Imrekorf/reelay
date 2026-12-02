@@ -1,0 +1,87 @@
+# syntax=docker/dockerfile:1
+#
+# Two images from one file:
+#   docker build --target api -t reelay-api .   backend: REST API + download worker (yt-dlp, aria2c, ffmpeg, curl-impersonate)
+#   docker build --target web -t reelay-web .   Blazor front-end (talks to the API over HTTP only)
+#
+# Tool versions are build args so they can be bumped without editing the file.
+
+ARG DOTNET_VERSION=10.0
+ARG YTDLP_VERSION=2026.11.23
+ARG CURL_IMPERSONATE_VERSION=2.3.3
+ARG FFMPEG_IMAGE=docker.io/mwader/static-ffmpeg:7.1
+
+# ---------- restore (only depends on project files, so it stays cached) ----------
+FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_VERSION} AS restore
+WORKDIR /src
+COPY Directory.Build.props Reelay.sln ./
+COPY src/Reelay.Providers.Abstractions/*.csproj src/Reelay.Providers.Abstractions/
+COPY src/Reelay.Providers/*.csproj             src/Reelay.Providers/
+COPY src/Reelay.Contracts/*.csproj             src/Reelay.Contracts/
+COPY src/Reelay.Core/*.csproj                  src/Reelay.Core/
+COPY src/Reelay.Integrations/*.csproj          src/Reelay.Integrations/
+COPY src/Reelay.Api/*.csproj                   src/Reelay.Api/
+COPY src/Reelay.Client/*.csproj                src/Reelay.Client/
+COPY src/Reelay.Web/*.csproj                   src/Reelay.Web/
+RUN dotnet restore src/Reelay.Api/Reelay.Api.csproj && dotnet restore src/Reelay.Web/Reelay.Web.csproj
+
+# ---------- build ----------
+FROM restore AS build
+COPY src/ src/
+RUN dotnet publish src/Reelay.Api/Reelay.Api.csproj -c Release --no-restore -o /out/api \
+ && dotnet publish src/Reelay.Web/Reelay.Web.csproj -c Release --no-restore -o /out/web
+
+FROM ${FFMPEG_IMAGE} AS ffmpeg
+
+# ---------- api runtime ----------
+FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_VERSION}-noble AS api
+ARG YTDLP_VERSION
+ARG CURL_IMPERSONATE_VERSION
+ARG TARGETARCH
+
+# yt-dlp with curl_cffi (needed for --impersonate) in a venv; python is the only extra runtime.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 python3-venv ca-certificates curl aria2 \
+ && python3 -m venv /opt/yt-dlp \
+ && /opt/yt-dlp/bin/pip install --no-cache-dir "yt-dlp[default,curl-cffi]==${YTDLP_VERSION}" \
+ && ln -s /opt/yt-dlp/bin/yt-dlp /usr/local/bin/yt-dlp \
+ && case "${TARGETARCH:-amd64}" in amd64) CI_ARCH=x86_64 ;; arm64) CI_ARCH=aarch64 ;; *) echo "unsupported arch ${TARGETARCH}" && exit 1 ;; esac \
+ && curl -fsSL "https://github.com/lexiforest/curl-impersonate/releases/download/v${CURL_IMPERSONATE_VERSION}/curl-impersonate-v${CURL_IMPERSONATE_VERSION}.${CI_ARCH}-linux-gnu.tar.gz" \
+    | tar -xz -C /usr/local/bin \
+ && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
+
+COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
+
+# Fail the build early when a tool can't start.
+RUN yt-dlp --version && aria2c --version >/dev/null && ffmpeg -version >/dev/null && ffprobe -version >/dev/null \
+ && curl-impersonate --version >/dev/null
+
+WORKDIR /app
+RUN mkdir -p /data /media /plugins && chmod 777 /data
+ENV ASPNETCORE_HTTP_PORTS=8080 \
+    App__DataDirectory=/data \
+    Library__RootPath=/media \
+    Providers__PluginDirectory=/plugins \
+    Downloader__YtDlpPath=yt-dlp \
+    Downloader__ExternalDownloader=aria2c \
+    Downloader__Aria2cPath=aria2c \
+    Downloader__FfmpegPath=/usr/local/bin/ffmpeg \
+    Downloader__FfprobePath=/usr/local/bin/ffprobe \
+    Http__ImpersonateBinary=curl-impersonate \
+    HOME=/data
+VOLUME ["/data"]
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \
+  CMD ["python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/health', timeout=4).status == 200 else 1)"]
+ENTRYPOINT ["dotnet", "Reelay.Api.dll"]
+COPY --from=build /out/api .
+
+# ---------- web runtime ----------
+FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_VERSION}-noble-chiseled AS web
+WORKDIR /app
+ENV ASPNETCORE_HTTP_PORTS=8080 \
+    App__DataDirectory=/data
+VOLUME ["/data"]
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "Reelay.Web.dll"]
+COPY --from=build /out/web .

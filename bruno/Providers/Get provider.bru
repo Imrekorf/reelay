@@ -1,0 +1,19 @@
+meta {
+  name: Get provider
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/providers/{{providerKey}}
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  One provider. 404 for an unknown key.
+}

@@ -1,0 +1,42 @@
+@page "/settings"
+@attribute [Authorize(Policy = Policies.Admin)]
+@inject NavigationManager Nav
+@inject IOptions<AppOptions> App
+
+<PageTitle>Settings · @App.Value.Name</PageTitle>
+
+<div class="page-header">
+    <h1>Settings</h1>
+</div>
+
+<div class="tabs" role="tablist">
+    @foreach (var (key, label) in Tabs)
+    {
+        <a class="tab @(Current == key ? "on" : "")" role="tab" aria-selected="@(Current == key)" href="@($"settings?tab={key}")">@label</a>
+    }
+</div>
+
+@switch (Current)
+{
+    case "settings":
+        <AppSettingsTab />
+        break;
+    case "apikeys":
+        <ApiKeysTab />
+        break;
+    case "integrations":
+        <IntegrationsTab />
+        break;
+    default:
+        <ProvidersTab />
+        break;
+}
+
+@code {
+    private static readonly (string Key, string Label)[] Tabs =
+        [("providers", "Providers"), ("settings", "Settings"), ("apikeys", "API keys"), ("integrations", "Integrations")];
+
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+
+    private string Current => Tabs.Any(t => t.Key == Tab) ? Tab! : "providers";
+}

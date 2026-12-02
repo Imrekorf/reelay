@@ -1,23 +1,29 @@
+using Reelay.Api.Configuration;
+using Reelay.Api.Data;
+using Reelay.Api.Hosting;
+using Reelay.Api.Security;
+using Reelay.Core;
+using Reelay.Integrations;
+using Reelay.Providers;
+
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.AddReelayConsole();
+var bootstrap = builder.Configuration.AddReelayConfiguration(builder.Environment.ContentRootPath);
 
-// Add services to the container.
-
-builder.Services.AddControllers();
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+builder.Services
+    .AddReelaySettings(bootstrap)
+    .AddReelayDatabase(bootstrap.ConnectionString)
+    .AddReelayCore(builder.Configuration)
+    .AddReelayProviders(builder.Configuration)
+    .AddReelayIntegrations(builder.Configuration)
+    .AddReelayAuth(builder.Configuration)
+    .AddReelayHttp(builder.Configuration)
+    .AddReelayOpenApi(builder.Configuration);
 
 var app = builder.Build();
+app.UseReelayHttp();
+await app.MigrateDatabaseAsync();
+app.LogStartupState();
+await app.RunAsync();
 
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
-
-app.UseHttpsRedirection();
-
-app.UseAuthorization();
-
-app.MapControllers();
-
-app.Run();
+public partial class Program;

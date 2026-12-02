@@ -1,0 +1,25 @@
+meta {
+  name: Disable provider
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{baseUrl}}/api/providers/{{providerKey}}
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "isEnabled": false
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  A disabled provider is never called. Null properties are left unchanged.
+}
