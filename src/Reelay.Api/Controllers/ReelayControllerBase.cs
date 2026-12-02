@@ -4,6 +4,7 @@ using Reelay.Api.Services;
 namespace Reelay.Api.Controllers;
 
 [ApiController]
+[Produces("application/json")]
 public abstract class ReelayControllerBase : ControllerBase
 {
     protected ObjectResult InvalidRequest(string detail) =>

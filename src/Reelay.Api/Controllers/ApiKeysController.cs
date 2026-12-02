@@ -10,12 +10,15 @@ namespace Reelay.Api.Controllers;
 [Authorize(Policy = Policies.Admin)]
 public sealed class ApiKeysController(ApiKeyService apiKeys) : ReelayControllerBase
 {
+    /// <summary>All API keys (without their secrets).</summary>
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<ApiKeyDto>>> List(CancellationToken cancellationToken) =>
         Ok(await apiKeys.ListAsync(cancellationToken));
 
     /// <summary>Role User or Admin. The response is the only time the full key is shown.</summary>
     [HttpPost]
+    [ProducesResponseType<CreatedApiKeyDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<CreatedApiKeyDto>> Create([FromBody] CreateApiKeyDto request, CancellationToken cancellationToken)
     {
         var result = await apiKeys.CreateAsync(request, cancellationToken);
@@ -24,7 +27,10 @@ public sealed class ApiKeysController(ApiKeyService apiKeys) : ReelayControllerB
             : FromResult(result);
     }
 
+    /// <summary>Revokes a key immediately.</summary>
     [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
         await apiKeys.DeleteAsync(id, cancellationToken) ? NoContent() : NotFound();
 }

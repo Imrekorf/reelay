@@ -7,8 +7,10 @@ Radarr/Sonarr, so Jellyfin picks it up and Bazarr fetches subtitles.
 * `reelay-api`: ASP.NET Core backend: queue, providers, downloads, REST API. Runs on its own.
 * `reelay-web`: Blazor front-end, a client of the API.
 
-The design is in [docs/design.md](docs/design.md). The API is described at `/openapi/v1.json`
-(enable it with `Api:EnableDocs`), and a [Bruno](https://www.usebruno.com/) collection is in [bruno/](bruno/).
+The design is in [docs/design.md](docs/design.md). The REST API is described in
+[docs/openapi.json](docs/openapi.json) (OpenAPI 3.1). A running API also serves it at `/openapi/v1.json`, with a
+Scalar UI at `/scalar`, when `Api:EnableDocs` is on. A [Bruno](https://www.usebruno.com/) collection is in
+[bruno/](bruno/).
 
 ## Run with Docker
 
@@ -93,6 +95,7 @@ dotnet build Reelay.sln
 dotnet test Reelay.sln
 dotnet run --project src/Reelay.Api      # Auth:Enabled=false in data/config.ini for local use without Keycloak
 dotnet run --project src/Reelay.Web      # always needs Oidc:Authority/ClientId (a Keycloak realm)
+dotnet build src/Reelay.Api -p:OpenApiGenerateDocuments=true   # regenerate docs/openapi.json
 ```
 
 Requires the .NET 10 SDK, plus yt-dlp, ffmpeg and aria2c on PATH to actually download.

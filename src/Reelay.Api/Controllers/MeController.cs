@@ -12,6 +12,7 @@ namespace Reelay.Api.Controllers;
 [Authorize(Policy = Policies.User)]
 public sealed class MeController(IOptions<AuthOptions> auth) : ReelayControllerBase
 {
+    /// <summary>The caller's name and roles, and whether they are an admin.</summary>
     [HttpGet]
     public ActionResult<WhoAmIDto> Get()
     {

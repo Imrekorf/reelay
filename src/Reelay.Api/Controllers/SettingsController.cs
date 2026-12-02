@@ -15,17 +15,26 @@ public sealed class SettingsController(SettingsService settings) : ReelayControl
     public async Task<ActionResult<IReadOnlyList<SettingDto>>> List(CancellationToken cancellationToken) =>
         Ok(await settings.ListAsync(cancellationToken));
 
+    /// <summary>One setting by key ("Downloader:ConcurrentFragments").</summary>
     [HttpGet("{key}")]
+    [ProducesResponseType<SettingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SettingDto>> Get(string key, CancellationToken cancellationToken) =>
         OkOrNotFound(await settings.GetAsync(key, cancellationToken));
 
     /// <summary>Saves a database override, which wins over config.ini and env. Lists are comma separated.</summary>
     [HttpPut("{key}")]
+    [ProducesResponseType<SettingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SettingDto>> Update(string key, [FromBody] UpdateSettingDto update, CancellationToken cancellationToken) =>
         FromResult(await settings.UpdateAsync(key, update.Value, User.CallerName(), cancellationToken));
 
     /// <summary>Removes the override: the config.ini/env/default value applies again.</summary>
     [HttpDelete("{key}")]
+    [ProducesResponseType<SettingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SettingDto>> Reset(string key, CancellationToken cancellationToken) =>
         FromResult(await settings.ResetAsync(key, cancellationToken));
 }
