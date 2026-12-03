@@ -271,10 +271,11 @@ public sealed class AuthDisabledTests : IDisposable
         Assert.Equal("en", settings!.Single(s => s.Key == "Downloader:SubtitleLanguages").Value);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
 
-        // Every catalog key with a default is documented in the example.
+        // Every catalog key with a default is documented in the example, except the settings-page-only API keys.
         var ini = File.ReadAllText(example);
         var missing = settings!
             .Where(s => s.Key.Count(c => c == ':') == 1)
+            .Where(s => !(s.IsSecret && !s.IsReadOnly))
             .Where(s => !ini.Contains($"[{s.Key.Split(':')[0]}]") || !System.Text.RegularExpressions.Regex.IsMatch(ini, $@"(?m)^{s.Key.Split(':')[1]}\s*="))
             .Select(s => s.Key)
             .ToList();

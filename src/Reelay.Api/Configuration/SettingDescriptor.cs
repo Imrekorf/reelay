@@ -15,6 +15,9 @@ public sealed record SettingDescriptor(
 {
     public Type? OptionsType { get; init; }
 
+    /// <summary>Secrets such as API keys come only from the settings page, never from config.ini or the environment.</summary>
+    public bool IsDatabaseOnly => IsSecret && !IsReadOnly;
+
     /// <summary>Property names from the option class down to this property.</summary>
     public IReadOnlyList<string> PropertyPath { get; init; } = [];
 }

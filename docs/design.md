@@ -177,9 +177,11 @@ library elsewhere. Staging under `Library:StagingFolder` (dot-folder so Jellyfin
 
 Order (later wins): built-in defaults → `config.ini` (path from `REELAY_CONFIG`, default
 `<DataDirectory>/config.ini`) → environment variables (`Section__Key`, also with prefix `REELAY_`) →
-values saved from the settings page (database). So `config.ini`/env hold the initial API keys and settings,
-and an admin can override them in the UI; "reset" in the UI removes the DB override and the ini/env value
-applies again. Everything is bound to options classes and read through `IOptionsMonitor`, so changes apply
+values saved from the settings page (database). So `config.ini`/env hold the initial settings, and an admin
+can override them in the UI; "reset" in the UI removes the DB override and the ini/env value applies again.
+API keys (secret settings that are not startup keys) come only from the settings page: the database layer
+reports them as unset when it has no value, so ini/env can't supply them, and startup logs a warning for any
+that are set there anyway. Everything is bound to options classes and read through `IOptionsMonitor`, so changes apply
 without restart. See `config.example.ini` for every key.
 
 No paths or names are hardcoded: data directory, library folders, binary locations, role names, app name,
