@@ -20,9 +20,6 @@ cat > .env <<'EOF'
 REELAY_OIDC_AUTHORITY=https://auth.example.com/realms/home
 REELAY_OIDC_CLIENT_SECRET=...
 REELAY_ENCRYPTION_KEY=...          # openssl rand -base64 32
-REELAY_TMDB_TOKEN=...              # TMDB "API Read Access Token"
-RADARR_API_KEY=...
-SONARR_API_KEY=...
 MEDIA_ROOT=/path/to/media          # the folder Jellyfin/Radarr/Sonarr use
 EOF
 docker compose up -d --build
@@ -41,7 +38,10 @@ highest priority:
 3. environment variables: `Section__Key` or `REELAY_Section__Key`, e.g. `Downloader__ConcurrentFragments=8`;
 4. the settings page (stored in the database; secrets are encrypted with AES-GCM).
 
-Keys marked `(startup)` need a restart and can't be changed on the settings page.
+Keys marked `(startup)` need a restart and can't be changed on the settings page. API keys (TMDB, OMDb,
+Radarr, Sonarr, Jellyfin, Bazarr) are the opposite: they are set only on the settings page, and values for
+them in `config.ini` or the environment are ignored (with a warning at startup). After the first start, sign
+in as an admin and enter them under **Settings**; search needs the TMDB token.
 
 The encryption key comes from `Security:EncryptionKey`, or else from a key file created in the data
 directory on first start. Back the key up together with the database: without it, the stored secrets

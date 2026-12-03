@@ -1,6 +1,7 @@
 # Standalone example. Copy the services into your own compose file (or `include:` this one) and adjust
 # networks, UID/GID and paths. Every setting can be given here as an env var (Section__Key) or in
 # ./data/reelay/config.ini (see config.example.ini). Secrets: use an .env file, not this file.
+# API keys (TMDB, OMDb, Radarr, Sonarr, Jellyfin, Bazarr) are entered on the settings page after the first start.
 services:
   reelay-api:
     build:
@@ -14,16 +15,10 @@ services:
       Security__EncryptionKey: ${REELAY_ENCRYPTION_KEY:-}   # base64 32 bytes (openssl rand -base64 32); empty = key file in /data
       Auth__Authority: ${REELAY_OIDC_AUTHORITY}           # https://auth.example.com/realms/home
       Auth__Audience: ${REELAY_API_AUDIENCE:-reelay}
-      Tmdb__BearerToken: ${REELAY_TMDB_TOKEN:-}
-      Omdb__ApiKey: ${REELAY_OMDB_API_KEY:-}
       Radarr__BaseUrl: ${RADARR_URL:-http://radarr:7878}
-      Radarr__ApiKey: ${RADARR_API_KEY:-}
       Sonarr__BaseUrl: ${SONARR_URL:-http://sonarr:8989}
-      Sonarr__ApiKey: ${SONARR_API_KEY:-}
       Jellyfin__BaseUrl: ${JELLYFIN_URL:-}
-      Jellyfin__ApiKey: ${JELLYFIN_API_KEY:-}
       Bazarr__BaseUrl: ${BAZARR_URL:-}
-      Bazarr__ApiKey: ${BAZARR_API_KEY:-}
       Import__ArrRootPath: ${REELAY_ARR_ROOT_PATH:-}       # library path as Radarr/Sonarr see it, if not /media
     volumes:
       - ${REELAY_DATA:-./data/reelay}:/data                # database, key file, config.ini
