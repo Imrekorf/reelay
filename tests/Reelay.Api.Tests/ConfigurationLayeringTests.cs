@@ -109,6 +109,39 @@ public sealed class ConfigurationLayeringTests : IDisposable
     }
 
     [Fact]
+    public async Task Api_keys_are_only_read_from_the_database()
+    {
+        File.WriteAllText(_dir.File("config.ini"), "[Radarr]\nApiKey = from-ini\nBaseUrl = http://radarr:7878\n");
+        SetEnv("Tmdb__BearerToken", "from-env");
+        SetEnv("REELAY_Omdb__ApiKey", "from-reelay-env");
+
+        var (config, _, store, _) = Create();
+
+        Assert.Null(config["Radarr:ApiKey"]);
+        Assert.Null(config["Tmdb:BearerToken"]);
+        Assert.Null(config["Omdb:ApiKey"]);
+        Assert.Equal("http://radarr:7878", config["Radarr:BaseUrl"]);
+        Assert.Equal("Default", config.SourceOf("Radarr:ApiKey", false));
+        Assert.Equal(["Omdb:ApiKey", "Radarr:ApiKey", "Tmdb:BearerToken"], config.IgnoredDatabaseOnlyKeys());
+
+        await store.SetAsync("Radarr:ApiKey", "from-db", isSecret: true, "admin", default);
+        Assert.Equal("from-db", config["Radarr:ApiKey"]);
+        Assert.Equal("Database", config.SourceOf("Radarr:ApiKey", false));
+
+        await store.ResetAsync("Radarr:ApiKey", default);
+        Assert.Null(config["Radarr:ApiKey"]);
+    }
+
+    [Fact]
+    public void Bootstrap_secrets_still_come_from_the_environment()
+    {
+        var key = Convert.ToBase64String(new byte[32]);
+        SetEnv("Security__EncryptionKey", key);
+        var (config, _, _, _) = Create();
+        Assert.Equal(key, config["Security:EncryptionKey"]);
+    }
+
+    [Fact]
     public async Task List_values_are_comma_separated_and_the_highest_layer_replaces_the_list()
     {
         File.WriteAllText(_dir.File("config.ini"), "[Downloader]\nSubtitleLanguages = en, de, fr\nPreferredAudioLanguages:0 = de\nPreferredAudioLanguages:1 = en\n");

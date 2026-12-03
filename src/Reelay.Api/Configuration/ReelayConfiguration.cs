@@ -21,7 +21,8 @@ public static class ReelayConfiguration
 
     /// <summary>
     /// Layers, later wins: appsettings.json → config.ini → environment (Section__Key, then REELAY_Section__Key) →
-    /// command line → database. Data directory, database and encryption key never come from the database.
+    /// command line → database. Data directory, database and encryption key never come from the database;
+    /// API keys only come from it.
     /// </summary>
     public static ReelayBootstrap AddReelayConfiguration(this IConfigurationManager configuration, string contentRoot)
     {
@@ -30,7 +31,7 @@ public static class ReelayConfiguration
         configuration.Sources.Insert(environmentIndex, IniSource(configFile));
 
         var bootstrap = ResolveBootstrap(configuration, contentRoot, configFile);
-        configuration.Add(new DatabaseConfigurationSource(bootstrap.ConnectionString, bootstrap.Protector));
+        configuration.Add(new DatabaseConfigurationSource(bootstrap.ConnectionString, bootstrap.Protector, bootstrap.Catalog.DatabaseOnlyKeys));
         return bootstrap;
     }
 

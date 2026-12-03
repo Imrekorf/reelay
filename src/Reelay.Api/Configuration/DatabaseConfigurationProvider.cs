@@ -4,14 +4,33 @@ using Reelay.Core.Security;
 namespace Reelay.Api.Configuration;
 
 /// <summary>The highest configuration layer: overrides from the settings page, secrets decrypted.</summary>
-public sealed class DatabaseConfigurationSource(string connectionString, ISecretProtector protector) : IConfigurationSource
+public sealed class DatabaseConfigurationSource(
+    string connectionString,
+    ISecretProtector protector,
+    IReadOnlyCollection<string> databaseOnlyKeys) : IConfigurationSource
 {
-    public IConfigurationProvider Build(IConfigurationBuilder builder) => new DatabaseConfigurationProvider(connectionString, protector);
+    public IConfigurationProvider Build(IConfigurationBuilder builder) =>
+        new DatabaseConfigurationProvider(connectionString, protector, databaseOnlyKeys);
 }
 
-public sealed class DatabaseConfigurationProvider(string connectionString, ISecretProtector protector) : ConfigurationProvider
+/// <summary>
+/// Database-only keys (API keys) that have no override are kept as null: the configuration root stops at the
+/// first layer that has a key, so config.ini and the environment can't supply them.
+/// </summary>
+public sealed class DatabaseConfigurationProvider(
+    string connectionString,
+    ISecretProtector protector,
+    IReadOnlyCollection<string> databaseOnlyKeys) : ConfigurationProvider
 {
+    private readonly HashSet<string> _databaseOnlyKeys = new(databaseOnlyKeys, StringComparer.OrdinalIgnoreCase);
+
     public IReadOnlyList<string> Errors { get; private set; } = [];
+
+    public IReadOnlyCollection<string> DatabaseOnlyKeys => _databaseOnlyKeys;
+
+    public bool IsDatabaseOnly(string key) => _databaseOnlyKeys.Contains(key);
+
+    public bool HasOverride(string key) => TryGet(key, out var value) && value is not null;
 
     public void Reload()
     {
@@ -35,6 +54,9 @@ public sealed class DatabaseConfigurationProvider(string connectionString, ISecr
         {
             errors.Add(ex.Message);
         }
+
+        foreach (var key in _databaseOnlyKeys)
+            data.TryAdd(key, null);
 
         Data = data;
         Errors = errors;

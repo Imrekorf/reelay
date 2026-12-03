@@ -19,6 +19,8 @@ public sealed class SettingsCatalog
 
     public static SettingsCatalog Discover() => new(OptionsDiscovery.DiscoverSettings(OptionsDiscovery.ReelayAssemblies()));
 
+    public IReadOnlyList<string> DatabaseOnlyKeys => All.Where(s => s.IsDatabaseOnly).Select(s => s.Key).ToList();
+
     public SettingDescriptor? Find(string key) => _byKey.GetValueOrDefault(NormalizeKey(key));
 
     public static bool IsBootstrapKey(string key) => BootstrapKeys.Any(b => b.EndsWith(':')

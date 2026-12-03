@@ -33,6 +33,8 @@ public static class DatabaseSetup
         app.Configuration.ReloadDatabaseLayer();
         foreach (var error in app.Configuration.DatabaseLayerErrors())
             logger.LogWarning("Settings from the database: {Error}", error);
+        foreach (var key in app.Configuration.IgnoredDatabaseOnlyKeys())
+            logger.LogWarning("{Key} is set in config.ini or the environment and ignored; set it on the settings page", key);
     }
 
     private static void EnsureDatabaseDirectory(ReelayDbContext db)
