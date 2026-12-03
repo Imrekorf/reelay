@@ -87,12 +87,12 @@ public sealed class TmdbClient(
         if (!o.IsConfigured)
             throw new IntegrationException("TMDB is not configured (Tmdb:BearerToken or Tmdb:ApiKey).");
 
-        var useBearer = !string.IsNullOrWhiteSpace(o.BearerToken);
+        var useBearer = o.Bearer is not null;
         var parts = query.ToList();
         if (!string.IsNullOrWhiteSpace(o.Language))
             parts.Add(("language", o.Language));
         if (!useBearer)
-            parts.Add(("api_key", o.ApiKey));
+            parts.Add(("api_key", o.Key));
         var uri = IntegrationHttp.Combine(o.BaseUrl, path + IntegrationHttp.BuildQuery([.. parts]));
 
         var http = httpFactory.CreateClient(IntegrationClients.Tmdb);
@@ -101,7 +101,7 @@ public sealed class TmdbClient(
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             if (useBearer)
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", o.BearerToken!.Trim());
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", o.Bearer);
 
             using var response = await http.SendAsync(request, ct);
 

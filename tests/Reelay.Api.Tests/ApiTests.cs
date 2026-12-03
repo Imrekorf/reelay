@@ -106,6 +106,26 @@ public sealed class ApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Admin_reveals_editable_secret_but_not_bootstrap_secret()
+    {
+        var admin = _factory.ClientWithKey(await _factory.CreateApiKeyAsync("Admin"));
+        await admin.PutAsJsonAsync("/api/settings/Omdb:ApiKey", new UpdateSettingDto("secret-value"), Json);
+
+        var masked = await admin.GetFromJsonAsync<SettingDto>("/api/settings/Omdb:ApiKey", Json);
+        Assert.NotEqual("secret-value", masked!.Value);
+
+        var revealed = await admin.GetFromJsonAsync<SettingDto>("/api/settings/Omdb:ApiKey/reveal", Json);
+        Assert.Equal("secret-value", revealed!.Value);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync("/api/settings/Security:EncryptionKey/reveal")).StatusCode);
+
+        var user = _factory.ClientWithKey(await _factory.CreateApiKeyAsync("User"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await user.GetAsync("/api/settings/Omdb:ApiKey/reveal")).StatusCode);
+
+        await admin.DeleteAsync("/api/settings/Omdb:ApiKey");
+    }
+
+    [Fact]
     public async Task Admin_creates_api_key_shown_once_and_usable()
     {
         var admin = _factory.ClientWithKey(await _factory.CreateApiKeyAsync("Admin"));

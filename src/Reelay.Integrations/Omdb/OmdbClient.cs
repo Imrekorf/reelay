@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
@@ -38,8 +39,10 @@ public sealed class OmdbClient(IHttpClientFactory httpFactory, IOptionsMonitor<O
         if (!o.IsConfigured)
             throw new IntegrationException("OMDb is not configured (Omdb:ApiKey).");
 
-        var uri = IntegrationHttp.Combine(o.BaseUrl, IntegrationHttp.BuildQuery(("i", imdbId), ("apikey", o.ApiKey)));
+        var uri = IntegrationHttp.Combine(o.BaseUrl, IntegrationHttp.BuildQuery(("i", imdbId), ("apikey", o.Key)));
         using var response = await httpFactory.CreateClient(IntegrationClients.Omdb).GetAsync(uri, ct);
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+            throw new IntegrationException("API key rejected", response.StatusCode);
         await IntegrationHttp.EnsureSuccessAsync(response, "OMDb", ct);
 
         var raw = await JsonSerializer.DeserializeAsync<Raw>(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);

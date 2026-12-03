@@ -137,7 +137,7 @@ public sealed class BazarrClient(
             throw new IntegrationException("Bazarr is not configured (Bazarr:BaseUrl, Bazarr:ApiKey).");
 
         using var request = IntegrationHttp.Json(method, IntegrationHttp.Combine(o.BaseUrl!, path), body);
-        request.Headers.Add("X-API-KEY", o.ApiKey!.Trim());
+        request.Headers.Add("X-API-KEY", o.Key);
         return await httpFactory.CreateClient(IntegrationClients.Bazarr).SendAsync(request, ct);
     }
 }

@@ -1,6 +1,3 @@
-using System.Net;
-using System.Net.Http.Json;
-using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
 using Reelay.Core.Infrastructure;
 using Reelay.Core.Options;
@@ -9,7 +6,7 @@ using Reelay.Integrations.Arr;
 using Reelay.Integrations.Bazarr;
 using Reelay.Integrations.Http;
 using Reelay.Integrations.Jellyfin;
-using Reelay.Integrations.Options;
+using Reelay.Integrations.Omdb;
 using Reelay.Integrations.Tmdb;
 
 namespace Reelay.Integrations.Health;
@@ -17,12 +14,11 @@ namespace Reelay.Integrations.Health;
 /// <summary>Configured/reachable per integration plus the external tools, for the settings page. Checks run in parallel.</summary>
 public sealed class IntegrationHealth(
     ITmdbClient tmdb,
+    IOmdbClient omdb,
     IRadarrClient radarr,
     ISonarrClient sonarr,
     IJellyfinClient jellyfin,
     IBazarrClient bazarr,
-    IHttpClientFactory httpFactory,
-    IOptionsMonitor<OmdbOptions> omdbOptions,
     IOptionsMonitor<DownloaderOptions> downloaderOptions) : IIntegrationHealth
 {
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(10);
@@ -37,7 +33,11 @@ public sealed class IntegrationHealth(
                 await tmdb.GetConfigurationAsync(ct);
                 return "OK";
             }, cancellationToken),
-            Check("OMDb", omdbOptions.CurrentValue.IsConfigured, CheckOmdbAsync, cancellationToken),
+            Check("OMDb", omdb.IsConfigured, async ct =>
+                // A tiny, always-present title: OMDb answers, the key is accepted and the answer parses.
+                await omdb.GetByImdbIdAsync("tt0000001", ct) is null
+                    ? throw new IntegrationException("unexpected answer")
+                    : "OK", cancellationToken),
             Check("Radarr", radarr.IsConfigured, async ct => Version(await radarr.GetVersionAsync(ct)), cancellationToken),
             Check("Sonarr", sonarr.IsConfigured, async ct => Version(await sonarr.GetVersionAsync(ct)), cancellationToken),
             Check("Jellyfin", jellyfin.IsConfigured, async ct =>
@@ -54,21 +54,6 @@ public sealed class IntegrationHealth(
         };
 
         return await Task.WhenAll(checks);
-    }
-
-    private async Task<string> CheckOmdbAsync(CancellationToken ct)
-    {
-        var o = omdbOptions.CurrentValue;
-        // A tiny, always-present title; a wrong key answers {"Response":"False","Error":"Invalid API key!"}.
-        var uri = IntegrationHttp.Combine(o.BaseUrl, IntegrationHttp.BuildQuery(("i", "tt0000001"), ("apikey", o.ApiKey)));
-        using var response = await httpFactory.CreateClient(IntegrationClients.Omdb).GetAsync(uri, ct);
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
-            throw new IntegrationException("API key rejected");
-        await IntegrationHttp.EnsureSuccessAsync(response, "OMDb", ct);
-        var json = await response.Content.ReadFromJsonAsync<JsonObject>(ct);
-        if (json?["Response"]?.GetValue<string>() != "True")
-            throw new IntegrationException(json?["Error"]?.GetValue<string>() ?? "unexpected answer");
-        return "OK";
     }
 
     private static string Version(string? version) => string.IsNullOrWhiteSpace(version) ? "OK" : $"v{version.TrimStart('v')}";

@@ -29,8 +29,13 @@ public sealed class TmdbOptions
     /// <summary>Season requests run in parallel for TV details.</summary>
     public int MaxParallelRequests { get; set; } = 4;
 
-    public bool IsConfigured =>
-        !string.IsNullOrWhiteSpace(BaseUrl) && (!string.IsNullOrWhiteSpace(BearerToken) || !string.IsNullOrWhiteSpace(ApiKey));
+    /// <summary><see cref="BearerToken"/> as sent: trimmed, null when blank.</summary>
+    public string? Bearer => OptionText.Clean(BearerToken);
+
+    /// <summary><see cref="ApiKey"/> as sent: trimmed, null when blank.</summary>
+    public string? Key => OptionText.Clean(ApiKey);
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(BaseUrl) && (Bearer is not null || Key is not null);
 }
 
 /// <summary>Optional: IMDb id lookups TMDB can't answer, IMDb rating.</summary>
@@ -39,9 +44,25 @@ public sealed class OmdbOptions
     public const string Section = "Omdb";
 
     public string BaseUrl { get; set; } = "https://www.omdbapi.com/";
+
+    /// <summary>The key, or the whole link from OMDb's e-mail (http://www.omdbapi.com/?i=tt…&amp;apikey=…).</summary>
     public string? ApiKey { get; set; }
 
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(BaseUrl) && !string.IsNullOrWhiteSpace(ApiKey);
+    /// <summary><see cref="ApiKey"/>, or its apikey parameter when it is a link.</summary>
+    public string? Key => KeyFromLink(OptionText.Clean(ApiKey));
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(BaseUrl) && Key is not null;
+
+    private static string? KeyFromLink(string? value)
+    {
+        if (value is null || !value.Contains('?'))
+            return value;
+        return value[(value.IndexOf('?') + 1)..].Split('&')
+            .Select(part => part.Split('=', 2))
+            .Where(pair => pair.Length == 2 && pair[0].Equals("apikey", StringComparison.OrdinalIgnoreCase))
+            .Select(pair => OptionText.Clean(Uri.UnescapeDataString(pair[1])))
+            .FirstOrDefault();
+    }
 }
 
 /// <summary>Shared by Radarr and Sonarr (same v3 API).</summary>
@@ -64,7 +85,10 @@ public abstract class ArrOptions
     /// <summary>Monitor added titles. false (default): Radarr/Sonarr never search for them themselves.</summary>
     public bool Monitored { get; set; }
 
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(BaseUrl) && !string.IsNullOrWhiteSpace(ApiKey);
+    /// <summary><see cref="ApiKey"/> as sent: trimmed, null when blank.</summary>
+    public string? Key => OptionText.Clean(ApiKey);
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(BaseUrl) && Key is not null;
 }
 
 public sealed class RadarrOptions : ArrOptions
@@ -90,7 +114,10 @@ public sealed class JellyfinOptions
     /// <summary>Library:RootPath as Jellyfin sees it, if it mounts the library elsewhere. Empty = same path.</summary>
     public string? LibraryRootPath { get; set; }
 
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(BaseUrl) && !string.IsNullOrWhiteSpace(ApiKey);
+    /// <summary><see cref="ApiKey"/> as sent: trimmed, null when blank.</summary>
+    public string? Key => OptionText.Clean(ApiKey);
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(BaseUrl) && Key is not null;
 }
 
 public sealed class BazarrOptions
@@ -108,5 +135,8 @@ public sealed class BazarrOptions
     /// </summary>
     public int TimeoutSeconds { get; set; } = 30;
 
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(BaseUrl) && !string.IsNullOrWhiteSpace(ApiKey);
+    /// <summary><see cref="ApiKey"/> as sent: trimmed, null when blank.</summary>
+    public string? Key => OptionText.Clean(ApiKey);
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(BaseUrl) && Key is not null;
 }

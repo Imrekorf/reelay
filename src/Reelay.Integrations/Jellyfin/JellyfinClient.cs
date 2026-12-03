@@ -89,9 +89,8 @@ public sealed class JellyfinClient(
             throw new IntegrationException("Jellyfin is not configured (Jellyfin:BaseUrl).");
 
         using var request = IntegrationHttp.Json(method, IntegrationHttp.Combine(o.BaseUrl, path), body);
-        if (authenticate && !string.IsNullOrWhiteSpace(o.ApiKey))
+        if (authenticate && o.Key is { } key)
         {
-            var key = o.ApiKey.Trim();
             // Current scheme, plus the legacy header older servers (≤10.8) read.
             request.Headers.TryAddWithoutValidation("Authorization", $"MediaBrowser Token=\"{key}\"");
             request.Headers.TryAddWithoutValidation("X-Emby-Token", key);

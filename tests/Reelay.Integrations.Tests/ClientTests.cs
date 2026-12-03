@@ -4,10 +4,57 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Reelay.Core.Options;
 using Reelay.Integrations.Arr;
 using Reelay.Integrations.Bazarr;
+using Reelay.Integrations.Http;
 using Reelay.Integrations.Jellyfin;
+using Reelay.Integrations.Omdb;
 using Reelay.Integrations.Options;
 
 namespace Reelay.Integrations.Tests;
+
+public class OptionKeyTests
+{
+    [Theory]
+    [InlineData(" abc123\n", "abc123")]
+    [InlineData("   ", null)]
+    [InlineData(null, null)]
+    public void EveryIntegration_SendsTheTrimmedKey_AndTreatsBlankAsUnset(string? raw, string? expected)
+    {
+        Assert.Equal(expected, new TmdbOptions { ApiKey = raw }.Key);
+        Assert.Equal(expected, new TmdbOptions { BearerToken = raw }.Bearer);
+        Assert.Equal(expected, new OmdbOptions { ApiKey = raw }.Key);
+        Assert.Equal(expected, new RadarrOptions { ApiKey = raw }.Key);
+        Assert.Equal(expected, new SonarrOptions { ApiKey = raw }.Key);
+        Assert.Equal(expected, new JellyfinOptions { ApiKey = raw }.Key);
+        Assert.Equal(expected, new BazarrOptions { ApiKey = raw }.Key);
+        Assert.Equal(expected is not null, new BazarrOptions { BaseUrl = "http://bazarr:6767", ApiKey = raw }.IsConfigured);
+    }
+}
+
+public class OmdbClientTests
+{
+    private static OmdbClient Create(FakeHttp http) =>
+        new(http, TestOptions.Of(new OmdbOptions { ApiKey = "http://www.omdbapi.com/?i=tt3896198&apikey=abc123" }));
+
+    [Fact]
+    public async Task EmailLinkAsKey_SendsOnlyTheKey()
+    {
+        var http = new FakeHttp((_, _) => FakeHttp.Json("""{"Title":"Carmencita","Year":"1894","Type":"movie","imdbID":"tt0000001","Response":"True"}"""));
+
+        Assert.NotNull(await Create(http).GetByImdbIdAsync("tt0000001", default));
+
+        Assert.Equal("?i=tt0000001&apikey=abc123", Assert.Single(http.Requests).Url.Query);
+    }
+
+    [Fact]
+    public async Task Unauthorized_IsReportedAsRejectedKey()
+    {
+        var http = new FakeHttp((_, _) => FakeHttp.Json("""{"Response":"False","Error":"Invalid API key!"}""", HttpStatusCode.Unauthorized));
+
+        var ex = await Assert.ThrowsAsync<IntegrationException>(() => Create(http).GetByImdbIdAsync("tt0000001", default));
+
+        Assert.Equal("API key rejected", ex.Message);
+    }
+}
 
 public class BazarrClientTests
 {

@@ -44,8 +44,9 @@ else
                             @if (editing == s.Key)
                             {
                                 <div class="input-row">
-                                    <input class="input" type="@(s.IsSecret ? "password" : "text")" autocomplete="off" @bind="editValue"
+                                    <input class="input" type="@(IsHidden(s) ? "password" : "text")" autocomplete="off" @bind="editValue"
                                            placeholder="@(s.IsSecret ? "new value" : "")" />
+                                    <RevealButton Setting="s" Shown="IsShown(s)" OnToggle="() => ToggleRevealAsync(s)" />
                                     <button class="btn btn-sm btn-primary" disabled="@busy" @onclick="() => SaveAsync(s)">Save</button>
                                     <button class="btn btn-sm btn-ghost" disabled="@busy" @onclick="CancelEdit">Cancel</button>
                                 </div>
@@ -56,8 +57,9 @@ else
                             }
                             else
                             {
-                                <span class="value @(string.IsNullOrEmpty(s.Value) ? "muted" : "")">@(string.IsNullOrEmpty(s.Value) ? "(empty)" : s.Value)</span>
+                                <span class="value @(string.IsNullOrEmpty(s.Value) ? "muted" : "")">@(string.IsNullOrEmpty(DisplayValue(s)) ? "(empty)" : DisplayValue(s))</span>
                                 <span class="row-gap">
+                                    <RevealButton Setting="s" Shown="IsShown(s)" OnToggle="() => ToggleRevealAsync(s)" />
                                     @if (!s.IsReadOnly)
                                     {
                                         <button class="btn btn-sm btn-ghost" @onclick="() => Edit(s)">Edit</button>
@@ -84,6 +86,8 @@ else
     private string? editValue;
     private string? rowError;
     private bool busy;
+    // Unmasked secret values, by key, while their row is shown.
+    private readonly Dictionary<string, string?> revealed = [];
 
     private IEnumerable<IGrouping<string, SettingDto>> Groups =>
         (settings ?? [])
@@ -123,6 +127,20 @@ else
         _ => "badge-muted",
     };
 
+    private bool IsShown(SettingDto s) => revealed.ContainsKey(s.Key);
+
+    private bool IsHidden(SettingDto s) => s.IsSecret && !IsShown(s);
+
+    private string? DisplayValue(SettingDto s) => revealed.TryGetValue(s.Key, out var value) ? value : s.Value;
+
+    private async Task ToggleRevealAsync(SettingDto s)
+    {
+        if (revealed.Remove(s.Key))
+            return;
+        if (await TryAsync(ct => Api.RevealSettingAsync(s.Key, ct)) is { } unmasked)
+            revealed[s.Key] = unmasked.Value;
+    }
+
     private void Edit(SettingDto s)
     {
         editing = s.Key;
@@ -144,6 +162,7 @@ else
         {
             var updated = await Api.UpdateSettingAsync(s.Key, string.IsNullOrEmpty(editValue) ? null : editValue, Aborted);
             Toasts.Success("Setting saved", s.Key);
+            revealed.Remove(s.Key);
             editing = null;
             if (updated is not null && settings is not null)
                 settings[settings.FindIndex(x => x.Key == s.Key)] = updated;
@@ -167,6 +186,7 @@ else
 
     private async Task ResetAsync(SettingDto s)
     {
+        revealed.Remove(s.Key);
         if (await TryAsync(ct => Api.ResetSettingAsync(s.Key, ct), $"{s.Key} reset")) await LoadAsync();
     }
 }

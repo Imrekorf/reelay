@@ -154,7 +154,7 @@ public abstract class ArrClientBase(IHttpClientFactory httpFactory, string clien
             throw new IntegrationException($"{Name} is not configured ({Name}:BaseUrl, {Name}:ApiKey).");
 
         using var request = IntegrationHttp.Json(method, IntegrationHttp.Combine(o.BaseUrl!, path), body);
-        request.Headers.Add("X-Api-Key", o.ApiKey!.Trim());
+        request.Headers.Add("X-Api-Key", o.Key);
         return await httpFactory.CreateClient(clientName).SendAsync(request, ct);
     }
 

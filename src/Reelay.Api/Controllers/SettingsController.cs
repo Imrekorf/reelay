@@ -22,6 +22,14 @@ public sealed class SettingsController(SettingsService settings) : ReelayControl
     public async Task<ActionResult<SettingDto>> Get(string key, CancellationToken cancellationToken) =>
         OkOrNotFound(await settings.GetAsync(key, cancellationToken));
 
+    /// <summary>One setting with its secret value unmasked. Read-only (bootstrap) settings can't be revealed.</summary>
+    [HttpGet("{key}/reveal")]
+    [ProducesResponseType<SettingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<SettingDto>> Reveal(string key, CancellationToken cancellationToken) =>
+        FromResult(await settings.RevealAsync(key, cancellationToken));
+
     /// <summary>Saves a database override, which wins over config.ini and env. Lists are comma separated.</summary>
     [HttpPut("{key}")]
     [ProducesResponseType<SettingDto>(StatusCodes.Status200OK)]
