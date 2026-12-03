@@ -142,6 +142,26 @@ public class CurlImpersonateTests
     }
 
     [Fact]
+    public void Family_target_becomes_the_newest_wrapper_version()
+    {
+        var dir = Directory.CreateTempSubdirectory("reelay-curl-").FullName;
+        try
+        {
+            foreach (var name in new[] { "curl-impersonate", "curl_chrome131", "curl_chrome142", "curl_chrome152_macos", "curl_chrome133a", "curl_firefox155" })
+                File.WriteAllText(Path.Combine(dir, name), string.Empty);
+            var binary = Path.Combine(dir, "curl-impersonate");
+
+            Assert.Equal("chrome142", CurlImpersonateClient.CurlTarget(binary, "chrome"));
+            Assert.Equal("chrome131", CurlImpersonateClient.CurlTarget(binary, "chrome131"));
+            Assert.Equal("safari", CurlImpersonateClient.CurlTarget(binary, "safari"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Wrapper_scripts_get_no_impersonate_flag()
     {
         var options = new ProviderHttpOptions();

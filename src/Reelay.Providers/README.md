@@ -31,7 +31,7 @@ repeats the request through it (`--impersonate <Http:ImpersonateTarget>`; wrappe
 | `Http:AcceptLanguage` | `en-US,en;q=0.9` | |
 | `Http:Platform` | `Windows` | `sec-ch-ua-platform` |
 | `Http:ImpersonateBinary` | `curl-impersonate` | empty or missing = off (logged once) |
-| `Http:ImpersonateTarget` | `chrome` | also what yt-dlp gets as `--impersonate` |
+| `Http:ImpersonateTarget` | `chrome` | also what yt-dlp gets as `--impersonate`; for curl-impersonate a family name becomes the newest `curl_<name>NNN` wrapper's version |
 | `Http:TimeoutSeconds` | `15` | per request; `ProviderHttpRequest.Timeout` overrides |
 | `Http:CookieLifetimeMinutes` | `10` | |
 | `Http:MaxResponseBytes` | `8388608` | bodies are truncated beyond this |
