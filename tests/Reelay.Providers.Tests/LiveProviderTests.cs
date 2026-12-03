@@ -27,7 +27,7 @@ public class LiveProviderTests(ITestOutputHelper output)
     public static TheoryData<string, string> Cases()
     {
         var data = new TheoryData<string, string>();
-        foreach (var key in new[] { "vixsrc", "vidrock", "moviesapi", "vidlink" })
+        foreach (var key in new[] { "vixsrc", "vidrock", "moviesapi", "vidlink", "vidnest" })
             foreach (var media in new[] { "movie", "tv", "recent" })
                 data.Add(key, media);
         return data;

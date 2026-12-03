@@ -107,6 +107,7 @@ impersonation stay consistent, return `ResolveResult`s instead of throwing, and 
 | `vidrock` | `https://vidrock.net` | `/api/…` → AES-256-GCM encrypted server URLs (key setting) → HLS per server, language filter |
 | `moviesapi` | `https://moviesapi.to` | `/api/vidora/v1/…` with `x-player-key` → HLS master + WebVTT |
 | `vidlink` | `https://vidlink.pro` | token from `TokenServiceUrl` (third party) → `/api/b/…` → MP4 per quality (or HLS) + subtitles |
+| `vidnest` | `https://vidnest.fun` | `promox.vidnest.fun/{server}/…` per server in `Servers` (parallel) → AES-256-GCM envelope (key SHA-256(`n|DecryptionKey`)) → stream list with CDN headers; 5xx = server lacks the title |
 
 ## Tests
 
