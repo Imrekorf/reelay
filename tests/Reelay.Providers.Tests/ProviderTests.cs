@@ -50,10 +50,56 @@ public class HlsPlaylistTests
         Assert.Null(playlist.MaxHeight);
     }
 
+    [Fact]
+    public void Media_playlist_lists_its_segments()
+    {
+        var playlist = HlsPlaylist.Parse("#EXTM3U\n#EXTINF:6,\nseg0.ts\n#EXTINF:6,\nhttps://other.example/seg1.png\n#EXT-X-ENDLIST\n", new Uri("https://cdn.example/x/index.m3u8"));
+        Assert.Equal([new Uri("https://cdn.example/x/seg0.ts"), new Uri("https://other.example/seg1.png")], playlist.Segments);
+        Assert.Empty(HlsPlaylist.Parse(Fixture.Read("vixsrc-master.m3u8"), new Uri("https://vixsrc.to/")).Segments);
+    }
+
     [Theory]
     [InlineData("<html>Forbidden</html>")]
     [InlineData("")]
     public void Non_playlists_are_invalid(string text) => Assert.False(HlsPlaylist.Parse(text, new Uri("https://cdn.example/")).IsValid);
+}
+
+public class HlsProbeTests
+{
+    private const string Master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080\nhigh.m3u8\n";
+    private const string MediaPlaylist = "#EXTM3U\n#EXTINF:8,\nhttps://seg.example/s0\n#EXTINF:8,\nhttps://seg.example/s1\n";
+    private static readonly string PngThenTs = "\uFFFDPNG\r\n\u001a\n\0\0\0\rIHDR" + new string('G', 8);
+
+    private static FakeHttp Cdn(ProviderHttpResponse segment) => new(req => req.Url.AbsolutePath switch
+    {
+        "/master.m3u8" => FakeHttp.Ok(Master, req.Url),
+        "/high.m3u8" => FakeHttp.Ok(MediaPlaylist, req.Url),
+        "/s0" => segment,
+        _ => FakeHttp.Status(HttpStatusCode.NotFound),
+    });
+
+    private static Task<HlsProbe.Result?> Probe(IProviderHttp http) =>
+        HlsProbe.FetchAsync(Contexts.Create(http), new ResolvedStream { Url = new Uri("https://cdn.example/master.m3u8") }, CancellationToken.None);
+
+    [Fact]
+    public async Task Checks_the_first_segment_of_the_best_variant()
+    {
+        var http = Cdn(FakeHttp.Ok("G@\u0011"));
+        var result = await Probe(http);
+
+        Assert.NotNull(result);
+        Assert.Equal(1080, result.Stream.Height);
+        Assert.False(result.Stream.DisguisedSegments);
+        Assert.Equal(["/master.m3u8", "/high.m3u8", "/s0"], http.Requests.Select(r => r.Url.AbsolutePath));
+    }
+
+    [Fact]
+    public async Task Segments_behind_a_png_are_flagged() =>
+        Assert.True((await Probe(Cdn(FakeHttp.Ok(PngThenTs))))!.Stream.DisguisedSegments);
+
+    [Fact]
+    public async Task Dead_segments_drop_the_stream() =>
+        Assert.Null(await Probe(Cdn(FakeHttp.Status(HttpStatusCode.NotFound))));
 }
 
 public class UrlTests
@@ -140,7 +186,9 @@ public class VixSrcTests
         {
             "/api/tv/1399/1/1" => FakeHttp.Ok(Fixture.Read("vixsrc-api.json")),
             "/embed/629736" => FakeHttp.Ok(Fixture.Read("vixsrc-embed.html")),
+            "/playlist/170060" when req.Url.Query.Contains("rendition=720p") => FakeHttp.Ok("#EXTM3U\n#EXTINF:4,\nseg0.ts\n", req.Url),
             "/playlist/170060" => FakeHttp.Ok(Fixture.Read("vixsrc-master.m3u8"), req.Url),
+            "/playlist/seg0.ts" => FakeHttp.Ok("G@"),
             _ => FakeHttp.Status(HttpStatusCode.NotFound),
         });
 
@@ -153,7 +201,9 @@ public class VixSrcTests
         Assert.Equal("https://vixsrc.to/", stream.Headers["Referer"]);
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1801336495), stream.ExpiresAt);
         Assert.Contains(stream.Subtitles, s => s.Language == "de" && s.Format == "m3u8");
-        Assert.Equal(3, http.Requests.Count);
+        Assert.False(stream.DisguisedSegments);
+        Assert.Equal(5, http.Requests.Count);
+        Assert.Equal("bytes=0-1023", http.Requests[^1].Headers!["Range"]);
     }
 
     [Fact]
@@ -235,6 +285,101 @@ public class VidrockTests
         Assert.Equal(1080, stream.Height);
         Assert.Equal("https://vidrock.net/", stream.Headers["Referer"]);
         Assert.Equal(new Uri("https://vidrock.net/api/movie/83533"), http.Requests[0].Url);
+    }
+}
+
+public class VidNestTests
+{
+    private const string Key = VidNestProvider.DefaultKey;
+
+    // Shapes captured from the real servers (URLs shortened).
+    private const string StreamsAnswer = """{"streams":[{"headers":{"Referer":"https://goodstream.cc/embed/x","Accept":"*/*"},"language":"English","quality":"720p","type":"hls","url":"https://goodstream.cc/pl/x/0-21"},{"language":"Original Audio","type":"mp4","url":"https://s2.example/movies/1999/fightclub.mkv"}]}""";
+    private const string UrlAnswer = """{"quality":"auto","status":"success","type":"hls","url":"https://ss-cf.example/hls/abc","subtitles":[{"url":"https://subs.example/en.vtt","lang":"English"}]}""";
+    private const string PlaylistAnswer = """{"data":{"stream":{"playlist":"https://cdn.example/master.m3u8"}},"headers":{"Referer":"https://vidlink.pro/","Connection":"keep-alive"}}""";
+
+    private static string Envelope(string plaintext, string nonce = "n0nce")
+    {
+        var iv = RandomNumberGenerator.GetBytes(12);
+        var plain = Encoding.UTF8.GetBytes(plaintext);
+        var cipher = new byte[plain.Length];
+        var tag = new byte[16];
+        using (var aes = new AesGcm(SHA256.HashData(Encoding.UTF8.GetBytes($"{nonce}|{Key}")), 16))
+            aes.Encrypt(iv, plain, cipher, tag);
+        var d = Convert.ToBase64String([.. iv, .. cipher, .. tag]).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        return $$"""{"v":2,"n":"{{nonce}}","d":"{{d}}"}""";
+    }
+
+    [Fact]
+    public void Envelopes_decrypt_with_the_player_key()
+    {
+        Assert.Equal(StreamsAnswer, VidNestProvider.Unwrap(JsonNode.Parse(Envelope(StreamsAnswer)), Key)!.ToJsonString());
+        Assert.ThrowsAny<CryptographicException>(() => VidNestProvider.Unwrap(JsonNode.Parse(Envelope(StreamsAnswer)), "wrong"));
+        Assert.Equal(UrlAnswer, VidNestProvider.Unwrap(JsonNode.Parse(UrlAnswer), Key)!.ToJsonString());
+    }
+
+    [Fact]
+    public void Stream_lists_keep_only_the_headers_the_cdn_needs()
+    {
+        var streams = VidNestProvider.ReadStreams(JsonNode.Parse(StreamsAnswer), "hollymoviehd");
+
+        Assert.Equal(2, streams.Count);
+        Assert.Equal(720, streams[0].Height);
+        Assert.Equal("en", streams[0].AudioLanguage);
+        Assert.Equal(["Referer"], streams[0].Headers.Keys);
+        Assert.Equal("hollymoviehd (English)", streams[0].Label);
+        Assert.Equal(StreamFormat.Mp4, streams[1].Format);
+    }
+
+    [Fact]
+    public void Single_url_and_playlist_answers_are_read()
+    {
+        var single = Assert.Single(VidNestProvider.ReadStreams(JsonNode.Parse(UrlAnswer), "flixhq"));
+        Assert.Equal(StreamFormat.Hls, single.Format);
+        Assert.Equal("en", Assert.Single(single.Subtitles).Language);
+
+        var playlist = Assert.Single(VidNestProvider.ReadStreams(JsonNode.Parse(PlaylistAnswer), "vidlink"));
+        Assert.Equal(new Uri("https://cdn.example/master.m3u8"), playlist.Url);
+        Assert.Equal(["Referer"], playlist.Headers.Keys);
+    }
+
+    [Fact]
+    public async Task Asks_every_server_and_ignores_those_without_the_title()
+    {
+        var http = new FakeHttp(req => req.Url.AbsolutePath switch
+        {
+            "/flixhq/tv/4629/3/17" => FakeHttp.Ok(Envelope(UrlAnswer)),
+            "/hls/abc" => FakeHttp.Ok("#EXTM3U\n#EXTINF:4,\nseg0.ts\n", req.Url),
+            "/hls/seg0.ts" => FakeHttp.Ok("G@"),
+            _ => FakeHttp.Status(HttpStatusCode.BadGateway, "<html>502</html>"),
+        });
+        var media = new MediaRef(MediaKind.Tv, 4629, null, "Stargate SG-1", 1997, 3, 17);
+
+        var result = await new VidNestProvider().ResolveAsync(media, Contexts.Create(http), CancellationToken.None);
+
+        Assert.Equal(new Uri("https://ss-cf.example/hls/abc"), Assert.Single(result.Streams).Url);
+        Assert.Equal(5, http.Requests.Count(r => r.Url.Host == "promox.vidnest.fun"));
+        Assert.All(http.Requests.Where(r => r.Url.Host == "promox.vidnest.fun"), r => Assert.Contains("_n=", r.Url.Query));
+    }
+
+    [Fact]
+    public async Task Servers_without_the_title_mean_not_available_but_network_failures_do_not()
+    {
+        var missing = await new VidNestProvider().ResolveAsync(Media.FightClub,
+            Contexts.Create(new FakeHttp(_ => FakeHttp.Status(HttpStatusCode.BadGateway))), CancellationToken.None);
+        Assert.Equal(ResolveOutcome.NotAvailable, missing.Outcome);
+
+        var down = await new VidNestProvider().ResolveAsync(Media.FightClub,
+            Contexts.Create(new FakeHttp(_ => new ProviderHttpResponse { Error = "DNS: no such host" })), CancellationToken.None);
+        Assert.Equal(ResolveOutcome.Unreachable, down.Outcome);
+    }
+
+    [Fact]
+    public async Task Servers_setting_picks_the_proxy_paths()
+    {
+        var http = new FakeHttp(_ => FakeHttp.Status(HttpStatusCode.BadGateway));
+        var settings = new Dictionary<string, string?> { ["Servers"] = "ophim, vidzee" };
+        await new VidNestProvider().ResolveAsync(Media.FightClub, Contexts.Create(http, settings), CancellationToken.None);
+        Assert.Equal(["/ophim/movie/550", "/vidzee/movie/550"], http.Requests.Select(r => r.Url.AbsolutePath).Order());
     }
 }
 
@@ -327,7 +472,7 @@ public class RegistrationTests
         var providers = provider.GetServices<IMediaProvider>().ToList();
         var keys = providers.Select(p => p.Descriptor.Key).ToList();
 
-        Assert.Equal(["moviesapi", "vidlink", "vidrock", "vixsrc"], keys.Order());
+        Assert.Equal(["moviesapi", "vidlink", "vidnest", "vidrock", "vixsrc"], keys.Order());
         Assert.All(keys, k => Assert.Equal(k.ToLowerInvariant(), k));
         Assert.All(providers, p => Assert.False(string.IsNullOrEmpty(p.Descriptor.Settings.Single(s => s.Name == "BaseUrl").DefaultValue)));
         Assert.IsType<Http.ProviderHttp>(provider.GetRequiredService<IProviderHttp>());

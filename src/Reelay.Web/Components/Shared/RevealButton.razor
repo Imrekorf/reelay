@@ -1,0 +1,21 @@
+@* Show/Hide for an editable secret setting; renders nothing for other settings. *@
+@if (Setting.IsSecret && !Setting.IsReadOnly)
+{
+    <button class="btn btn-sm btn-ghost" disabled="@busy" title="@(Shown ? "Hide the value" : "Show the value")"
+            aria-pressed="@Shown" @onclick="ToggleAsync">@(Shown ? "Hide" : "Show")</button>
+}
+
+@code {
+    [Parameter, EditorRequired] public SettingDto Setting { get; set; } = default!;
+    [Parameter] public bool Shown { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
+
+    private bool busy;
+
+    private async Task ToggleAsync()
+    {
+        busy = true;
+        try { await OnToggle.InvokeAsync(); }
+        finally { busy = false; }
+    }
+}

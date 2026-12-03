@@ -33,6 +33,7 @@ else
                 <div><dt>Progress</dt><dd>@Format.Percent(s.Progress) · @s.CompletedJobs/@s.JobCount done@(s.FailedJobs > 0 ? $", {s.FailedJobs} failed" : "")</dd></div>
                 <div><dt>Type</dt><dd><a href="@($"media/{Format.KindSegment(s.Kind)}/{s.TmdbId}")">@Format.Kind(s.Kind) · TMDB @s.TmdbId</a></dd></div>
                 <div><dt>Provider</dt><dd>@(s.CurrentProviderKey ?? "—") <span class="muted">(preferred: @(s.PreferredProviderKey ?? "auto"))</span></dd></div>
+                <div><dt>Minimum quality</dt><dd>@Format.MinQuality(s.MinHeight)</dd></div>
                 <div><dt>Allowed</dt><dd>@(request.AllowedProviderKeys.Count > 0 ? string.Join(", ", request.AllowedProviderKeys) : "all enabled")</dd></div>
                 <div><dt>Requested</dt><dd><RelativeTime At="s.CreatedAt" /> @(s.RequestedBy is null ? "" : $"by {s.RequestedBy}") <span class="muted">via @s.Source</span></dd></div>
                 <div><dt>Finished</dt><dd><RelativeTime At="s.CompletedAt" /></dd></div>

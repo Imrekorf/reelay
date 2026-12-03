@@ -74,6 +74,21 @@ public class RequestServiceTests
     }
 
     [Fact]
+    public async Task Create_stores_the_requests_minimum_quality()
+    {
+        await using var host = new TestHost([FakeProvider.Ok("a")]);
+        host.Metadata.Details = Show;
+        using var scope = host.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IRequestService>();
+
+        await Assert.ThrowsAsync<RequestValidationException>(() => service.CreateAsync(new CreateRequestDto(MediaKindDto.Tv, 100, MinHeight: -1), RequestSource.Web, "u", default));
+
+        var created = await service.CreateAsync(new CreateRequestDto(MediaKindDto.Tv, 100, MinHeight: 1080), RequestSource.Web, "u", default);
+        Assert.Equal(1080, created.Summary.MinHeight);
+        Assert.Equal(1080, await host.WithDbAsync(db => db.Requests.Select(r => r.MinHeight).SingleAsync()));
+    }
+
+    [Fact]
     public async Task Cancel_and_retry_update_jobs_and_request_status()
     {
         await using var host = new TestHost([FakeProvider.Ok("a")]);

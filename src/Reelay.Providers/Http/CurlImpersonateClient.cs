@@ -46,7 +46,7 @@ internal sealed class CurlImpersonateClient(Func<ProviderHttpOptions> options, I
         string binary, ProviderHttpRequest request, IReadOnlyList<KeyValuePair<string, string>> headers, TimeSpan timeout, string headerFile, string bodyFile)
     {
         var args = new List<string>();
-        var target = options().ImpersonateTarget;
+        var target = CurlTarget(binary, options().ImpersonateTarget);
         // Wrapper scripts (curl_chrome131…) already pick the target.
         if (!IsWrapperScript(binary) && !string.IsNullOrWhiteSpace(target))
             args.AddRange(["--impersonate", target]);
@@ -66,6 +66,25 @@ internal sealed class CurlImpersonateClient(Func<ProviderHttpOptions> options, I
 
         args.AddRange(["--dump-header", headerFile, "--output", bodyFile, "--write-out", CurlOutput.WriteOutFormat, request.Url.AbsoluteUri]);
         return args;
+    }
+
+    /// <summary>
+    /// curl-impersonate only knows versioned targets ("chrome142"); a family name as yt-dlp takes it ("chrome")
+    /// becomes the newest version that has a wrapper script (curl_chrome142) next to the binary.
+    /// </summary>
+    internal static string? CurlTarget(string binary, string? target)
+    {
+        target = target?.Trim();
+        var directory = Path.GetDirectoryName(binary);
+        if (string.IsNullOrEmpty(target) || char.IsAsciiDigit(target[^1]) || !Directory.Exists(directory))
+            return target;
+
+        var prefix = "curl_" + target;
+        var newest = Directory.EnumerateFiles(directory, prefix + "*")
+            .Select(path => Path.GetFileName(path)[prefix.Length..])
+            .Select(version => int.TryParse(version, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : (int?)null)
+            .Max();
+        return newest is null ? target : target + newest.Value.ToString(CultureInfo.InvariantCulture);
     }
 
     private static bool IsWrapperScript(string binary) => Path.GetFileName(binary).StartsWith("curl_", StringComparison.OrdinalIgnoreCase);

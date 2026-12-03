@@ -158,6 +158,9 @@ namespace Reelay.Api.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("MinHeight")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("PosterUrl")
                         .HasColumnType("TEXT");
 

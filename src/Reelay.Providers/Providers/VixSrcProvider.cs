@@ -61,7 +61,7 @@ public sealed partial class VixSrcProvider : EmbedProviderBase
 
         var probe = await HlsProbe.FetchAsync(context, ToStream(data, context), cancellationToken);
         return probe is null
-            ? ResolveResult.Fail(ResolveOutcome.Error, "master playlist did not answer")
+            ? ResolveResult.Fail(ResolveOutcome.Error, "master playlist or its first segment did not answer")
             : ResolveResult.Found(probe.Stream with { Subtitles = SubtitlesFromMaster(probe.Playlist) });
     }
 

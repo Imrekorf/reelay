@@ -10,10 +10,11 @@ namespace Reelay.Core.Engine.Selection;
 public sealed record ResolvedCandidate(string Key, ResolveResult Result, ResolvedStream Stream);
 
 /// <summary>Per-job resolve state: the look-ahead result and usable answers of hedge losers.</summary>
-public sealed class ResolveSession(Guid jobId, MediaRef media, LookAheadCache.Entry? lookAhead)
+public sealed class ResolveSession(Guid jobId, MediaRef media, QualityRequirement quality, LookAheadCache.Entry? lookAhead)
 {
     public Guid JobId { get; } = jobId;
     public MediaRef Media { get; } = media;
+    public QualityRequirement Quality { get; } = quality;
     public string? LastError { get; set; }
 
     private LookAheadCache.Entry? _lookAhead = lookAhead;
@@ -106,16 +107,16 @@ public sealed class HedgedResolver(
     {
         var r = await resolver.ResolveAsync(key, session.Media, ResolveTimeout, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
-        var stream = Choose(r);
+        var stream = Choose(r, session.Quality);
         await RecordAsync(session, r, stream).ConfigureAwait(false);
         return stream is null ? null : new ResolvedCandidate(key, r.Result, stream);
     }
 
-    public ResolvedStream? Choose(TimedResolve r)
+    private ResolvedStream? Choose(TimedResolve r, QualityRequirement quality)
     {
         if (r.Cancelled || r.Result.Outcome != ResolveOutcome.Success)
             return null;
-        return chooser.Choose(r.Result.Streams);
+        return chooser.Choose(r.Result.Streams, quality);
     }
 
     public async Task RecordAsync(ResolveSession session, TimedResolve r, ResolvedStream? chosen, string? detailPrefix = null)
@@ -166,7 +167,7 @@ public sealed class HedgedResolver(
     {
         var r = await slot.Task.ConfigureAwait(false);
         slot.Cts?.Dispose();
-        var stream = Choose(r);
+        var stream = Choose(r, session.Quality);
         if (!slot.AlreadyRecorded)
             await RecordAsync(session, r, stream).ConfigureAwait(false);
         if (stream is not null)
@@ -177,7 +178,7 @@ public sealed class HedgedResolver(
 
         exclude.Add(slot.Key);
         session.LastError = r.Result.Outcome == ResolveOutcome.Success
-            ? $"{slot.Key}: only streams below {options.CurrentValue.MinHeight}p"
+            ? $"{slot.Key}: only streams below {session.Quality.MinHeight}p"
             : $"{slot.Key}: {r.Result.Outcome}{(r.Result.Detail is null ? "" : " – " + r.Result.Detail)}";
         return null;
     }
@@ -191,7 +192,7 @@ public sealed class HedgedResolver(
         {
             var r = await loser.Task.ConfigureAwait(false);
             loser.Cts?.Dispose();
-            var stream = Choose(r);
+            var stream = Choose(r, session.Quality);
             if (!loser.AlreadyRecorded)
                 await RecordAsync(session, r, stream).ConfigureAwait(false);
             if (stream is not null)

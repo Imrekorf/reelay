@@ -123,6 +123,29 @@ public class MetadataServiceTests
         Assert.Contains("year=2020", search.Url.Query);
     }
 
+    [Theory]
+    [InlineData("abc123", "abc123")]
+    [InlineData(" http://www.omdbapi.com/?i=tt3896198&apikey=abc123 ", "abc123")]
+    [InlineData("https://www.omdbapi.com/?apikey=abc123&i=tt3896198", "abc123")]
+    [InlineData("http://www.omdbapi.com/?i=tt3896198", null)]
+    [InlineData(null, null)]
+    public void OmdbKey_AcceptsKeyOrEmailLink(string? apiKey, string? expected) =>
+        Assert.Equal(expected, new OmdbOptions { ApiKey = apiKey }.Key);
+
+    [Fact]
+    public async Task Omdb_WithEmailLinkAsKey_SendsOnlyTheKey()
+    {
+        var (service, http) = Create(
+            r => Path(r).EndsWith("/find/tt9999999") ? FakeHttp.Json(EmptyFind) : FakeHttp.Json("""{"results":[]}"""),
+            omdb: _ => FakeHttp.Json("""{"Title":"Obscure","Year":"2020","Type":"movie","imdbID":"tt9999999","Response":"True"}"""),
+            omdbKey: "http://www.omdbapi.com/?i=tt3896198&apikey=abc123");
+
+        await service.SearchAsync("tt9999999", default);
+
+        var query = Assert.Single(http.Requests, r => r.Url.Host.Contains("omdb")).Url.Query;
+        Assert.Equal("?i=tt9999999&apikey=abc123", query);
+    }
+
     [Fact]
     public async Task ImdbId_WithoutOmdb_ReturnsNothing()
     {

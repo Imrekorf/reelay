@@ -27,7 +27,7 @@ public class LiveProviderTests(ITestOutputHelper output)
     public static TheoryData<string, string> Cases()
     {
         var data = new TheoryData<string, string>();
-        foreach (var key in new[] { "vixsrc", "vidrock", "moviesapi", "vidlink" })
+        foreach (var key in new[] { "vixsrc", "vidrock", "moviesapi", "vidlink", "vidnest" })
             foreach (var media in new[] { "movie", "tv", "recent" })
                 data.Add(key, media);
         return data;
@@ -55,7 +55,7 @@ public class LiveProviderTests(ITestOutputHelper output)
         var elapsed = watch.Elapsed;
         output.WriteLine($"{key} {item}: {result.Outcome} in {elapsed.TotalMilliseconds:0} ms {result.Detail}");
         foreach (var s in result.Streams)
-            output.WriteLine($"  {s.Format} {s.Height}p {s.Label} subs={s.Subtitles.Count} {s.Url}");
+            output.WriteLine($"  {s.Format} {s.Height}p {s.Label} subs={s.Subtitles.Count} disguised={s.DisguisedSegments} {s.Url}");
 
         if (result.Outcome == ResolveOutcome.NotAvailable)
             return; // the catalogue changes; NotAvailable is a valid answer

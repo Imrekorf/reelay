@@ -27,6 +27,7 @@ public sealed class RequestService(
     ILogger<RequestService> logger) : IRequestService
 {
     public const int MaxAttemptsInDetails = 200;
+    public const int MaxMinHeight = 4320;
 
     public async Task<RequestDetailsDto> CreateAsync(CreateRequestDto dto, RequestSource source, string? user, CancellationToken cancellationToken)
     {
@@ -49,6 +50,9 @@ public sealed class RequestService(
         }
         if (allowed.Count > 0 && !allowed.Any(k => registry.Get(k)!.Provider.Descriptor.Supports(kind)))
             throw new RequestValidationException($"None of the allowed providers supports {dto.Kind}.");
+
+        if (dto.MinHeight is < 0 or > MaxMinHeight)
+            throw new RequestValidationException($"Minimum quality must be between 0 (any) and {MaxMinHeight}p.");
 
         var details = await metadata.GetDetailsAsync(kind, dto.TmdbId, cancellationToken).ConfigureAwait(false)
                       ?? throw new RequestValidationException($"Unknown TMDB id {dto.TmdbId} ({dto.Kind}).");
@@ -97,6 +101,7 @@ public sealed class RequestService(
                 RuntimeMinutes = details.RuntimeMinutes,
                 PreferredProviderKey = preferred,
                 AllowedProviderKeys = allowed,
+                MinHeight = dto.MinHeight,
                 Source = source,
                 RequestedBy = user,
                 Status = RequestStatus.Pending,

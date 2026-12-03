@@ -1071,6 +1071,62 @@
           }
         }
       }
+    },
+    "/api/settings/{key}/reveal": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "One setting with its secret value unmasked. Read-only (bootstrap) settings can't be revealed.",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token / API key"
+          },
+          "403": {
+            "description": "Role not allowed"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1260,6 +1316,15 @@
             "items": {
               "type": "string"
             }
+          },
+          "minHeight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -2097,6 +2162,15 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "minHeight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

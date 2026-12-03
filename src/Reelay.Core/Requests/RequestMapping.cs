@@ -34,7 +34,8 @@ public static class RequestMapping
             r.Source.ToDto(),
             r.RequestedBy,
             r.CreatedAt,
-            r.CompletedAt);
+            r.CompletedAt,
+            r.MinHeight);
     }
 
     public static JobDto ToDto(DownloadJob j, DownloadProgress? live)

@@ -1,4 +1,5 @@
 using Reelay.Core.Engine.Selection;
+using Reelay.Core.Entities;
 using Reelay.Core.Options;
 using Reelay.Providers.Abstractions;
 
@@ -29,8 +30,29 @@ public sealed class StreamChooserTests
         var streams = new[] { Stream("low", 480), Stream("hd", 1080) };
 
         Assert.Equal(["hd"], Labels(Chooser(acceptLower: false).Order(streams)));
-        Assert.Equal(["hd", "low"], Labels(Chooser(acceptLower: false).Order(streams, acceptLower: true)));
+        Assert.Equal(["hd", "low"], Labels(Chooser(acceptLower: false).Order(streams, new QualityRequirement(720, AcceptLower: true))));
     }
+
+    [Fact]
+    public void A_requests_own_minimum_is_strict_and_overrides_the_configured_one()
+    {
+        var chooser = Chooser(acceptLower: true);
+        var streams = new[] { Stream("sd", 480), Stream("hd", 720), Stream("fhd", 1080) };
+
+        var strict = chooser.For(new MediaRequest { MinHeight = 1080 });
+        Assert.Equal(new QualityRequirement(1080, AcceptLower: false), strict);
+        Assert.Equal(["fhd"], Labels(chooser.Order(streams, strict)));
+        Assert.Equal(chooser.Configured, chooser.For(new MediaRequest()));
+        Assert.Equal(["hd", "fhd", "sd"], Labels(chooser.Order(streams, chooser.For(new MediaRequest()))));
+    }
+
+    [Theory]
+    [InlineData(480, false, true)]
+    [InlineData(480, true, false)]
+    [InlineData(1080, false, false)]
+    [InlineData(null, false, false)]
+    public void Only_known_heights_below_a_strict_minimum_are_rejected(int? height, bool acceptLower, bool rejected) =>
+        Assert.Equal(rejected, new QualityRequirement(720, acceptLower).Rejects(height));
 
     [Fact]
     public void Preferred_audio_wins_within_a_tier_then_unknown_then_other_languages()

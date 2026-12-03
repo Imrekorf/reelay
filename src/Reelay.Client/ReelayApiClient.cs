@@ -96,6 +96,10 @@ public sealed class ReelayApiClient(HttpClient http)
     public Task<SettingDto> GetSettingAsync(string key, CancellationToken ct = default) =>
         GetAsync<SettingDto>($"api/settings/{Uri.EscapeDataString(key)}", ct);
 
+    /// <summary>The setting with its secret value unmasked (admin only).</summary>
+    public Task<SettingDto> RevealSettingAsync(string key, CancellationToken ct = default) =>
+        GetAsync<SettingDto>($"api/settings/{Uri.EscapeDataString(key)}/reveal", ct);
+
     public Task<SettingDto?> UpdateSettingAsync(string key, string? value, CancellationToken ct = default) =>
         SendForOptionalAsync<SettingDto>(HttpMethod.Put, $"api/settings/{Uri.EscapeDataString(key)}", new UpdateSettingDto(value), ct);
 

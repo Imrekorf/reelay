@@ -5,6 +5,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
+    @* Already dark; Dark Reader's DOM changes break Blazor's patching ("parentNode is null"). *@
+    <meta name="darkreader-lock" />
     <base href="@BaseHref" />
     <ResourcePreloader />
     <link rel="stylesheet" href="@Assets["app.css"]" />

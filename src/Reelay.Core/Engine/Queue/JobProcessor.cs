@@ -91,7 +91,7 @@ public sealed class JobProcessor(
         if (await TryImportStagedFileAsync(job, ct).ConfigureAwait(false))
             return;
 
-        var session = new ResolveSession(job.Id, job.ToMediaRef(), lookAheadCache.Take(job.Id));
+        var session = new ResolveSession(job.Id, job.ToMediaRef(), chooser.For(job.Request), lookAheadCache.Take(job.Id));
         var exclude = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (await planner.PlanAsync(job, exclude, ct).ConfigureAwait(false) is { Count: > 0 } plan)
         {
@@ -111,7 +111,7 @@ public sealed class JobProcessor(
     /// <summary>Tries the provider's streams in order (a broken server often has a working sibling) before giving up on it.</summary>
     private async Task<Delivery> DeliverAsync(DownloadJob job, ResolveSession session, ResolvedCandidate candidate, CancellationToken ct)
     {
-        foreach (var stream in StreamsToTry(candidate))
+        foreach (var stream in StreamsToTry(candidate, session.Quality))
         {
             var delivery = await DeliverStreamAsync(job, session, candidate.Key, stream, ct).ConfigureAwait(false);
             if (delivery != Delivery.ProviderFailed)
@@ -120,9 +120,9 @@ public sealed class JobProcessor(
         return Delivery.ProviderFailed;
     }
 
-    private IEnumerable<ResolvedStream> StreamsToTry(ResolvedCandidate candidate)
+    private IEnumerable<ResolvedStream> StreamsToTry(ResolvedCandidate candidate, QualityRequirement quality)
     {
-        return chooser.Order(candidate.Result.Streams)
+        return chooser.Order(candidate.Result.Streams, quality)
             .Where(s => !ReferenceEquals(s, candidate.Stream))
             .Prepend(candidate.Stream);
     }
@@ -238,7 +238,9 @@ public sealed class JobProcessor(
 
     private async Task<MediaFileInfo?> ValidateAsync(DownloadJob job, ResolveSession session, string providerKey, Downloaded downloaded, CancellationToken ct)
     {
-        var validation = await validator.ValidateAsync(downloaded.Result.VideoPath!, ExpectedRuntime(job), ct).ConfigureAwait(false);
+        var validation = CheckQuality(
+            await validator.ValidateAsync(downloaded.Result.VideoPath!, ExpectedRuntimeOf(job), ct).ConfigureAwait(false),
+            session.Quality);
         await recorder.RecordAsync(new ProviderAttempt
         {
             ProviderKey = providerKey,
@@ -256,6 +258,12 @@ public sealed class JobProcessor(
         session.LastError = $"{providerKey}: rejected – {validation.Reason}";
         return null;
     }
+
+    /// <summary>Streams of unknown height are only measured after the download.</summary>
+    private static ValidationResult CheckQuality(ValidationResult validation, QualityRequirement quality) =>
+        validation is { IsValid: true, Info.Height: var height } && quality.Rejects(height)
+            ? validation with { IsValid = false, Reason = $"{height}p is below the required {quality.MinHeight}p" }
+            : validation;
 
     private async Task<Delivery> ImportAsync(DownloadJob job, string providerKey, string videoPath, IReadOnlyList<SubtitleFile> subtitles, MediaFileInfo info, CancellationToken ct)
     {
@@ -308,7 +316,7 @@ public sealed class JobProcessor(
         if (job.OutputPath is not { } path || job.ProviderKey is not { } providerKey)
             return false;
         if (staging.Contains(job.Id, path) && File.Exists(path)
-            && await validator.ValidateAsync(path, ExpectedRuntime(job), ct).ConfigureAwait(false) is { IsValid: true, Info: { } info })
+            && await validator.ValidateAsync(path, ExpectedRuntimeOf(job), ct).ConfigureAwait(false) is { IsValid: true, Info: { } info })
         {
             logger.LogInformation("Job {Job}: retrying the import of the staged file from {Provider}", job.Id, providerKey);
             await SetStatusAsync(job, JobStatus.Importing, ct).ConfigureAwait(false);
@@ -336,7 +344,11 @@ public sealed class JobProcessor(
         catch (TimeoutException) { }
     }
 
-    private static int? ExpectedRuntime(DownloadJob job) => job.RuntimeMinutes ?? job.Request.RuntimeMinutes;
+    // A movie job carries the movie's runtime; an episode without its own falls back to the show's typical one.
+    private static ExpectedRuntime? ExpectedRuntimeOf(DownloadJob job) =>
+        job.RuntimeMinutes is > 0 and var own ? new ExpectedRuntime(own, IsExact: true)
+        : job.Request.RuntimeMinutes is > 0 and var typical ? new ExpectedRuntime(typical, IsExact: job.Request.Kind == MediaKind.Movie)
+        : null;
 
     private async Task MarkStartedAsync(DownloadJob job, CancellationToken ct)
     {

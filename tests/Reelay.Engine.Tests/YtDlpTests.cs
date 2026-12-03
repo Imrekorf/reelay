@@ -64,6 +64,18 @@ public class YtDlpTests
     }
 
     [Fact]
+    public void Disguised_segments_are_copied_as_mpegts_before_the_remux()
+    {
+        var spec = Spec() with { Stream = Spec().Stream with { DisguisedSegments = true } };
+        var args = YtDlpArguments.Build(spec, new DownloaderOptions());
+
+        Assert.Equal("FFmpegCopyStream", ValueAfter(args, "--use-postprocessor"));
+        Assert.Equal("CopyStream+ffmpeg_i:-f mpegts", ValueAfter(args, "--postprocessor-args"));
+        Assert.Equal("b", ValueAfter(args, "--format"));
+        Assert.DoesNotContain("--use-postprocessor", YtDlpArguments.Build(Spec(), new DownloaderOptions()));
+    }
+
+    [Fact]
     public void Format_selector_prefers_audio_languages_in_order()
     {
         Assert.Equal("bv*+ba[language^=en]/bv*+ba[language^=de]/bv*+ba/b", YtDlpArguments.BuildFormatSelector(["en", "ger"]));
@@ -142,9 +154,9 @@ public class YtDlpTests
         Assert.Equal(["en"], info.AudioLanguages);
         Assert.Equal(30.02339, info.Duration.TotalSeconds, 4);
 
-        var o = new ValidationOptions { MinRuntimeRatio = 0.5 };
-        Assert.True(FfprobeValidator.Evaluate(info, 1, o).IsValid);
-        Assert.Contains("too short", FfprobeValidator.Evaluate(info, 2, o).Reason);
+        var o = new ValidationOptions { MinRuntimeToleranceMinutes = 0 };
+        Assert.True(FfprobeValidator.Evaluate(info, null, o).IsValid);
+        Assert.Contains("too short", FfprobeValidator.Evaluate(info, new ExpectedRuntime(2, IsExact: true), o).Reason);
         Assert.Equal("no audio stream", FfprobeValidator.Evaluate(info with { AudioCodec = null }, null, o).Reason);
         Assert.True(FfprobeValidator.Evaluate(info with { AudioCodec = null }, null, new ValidationOptions { RequireAudio = false }).IsValid);
     }

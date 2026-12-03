@@ -31,7 +31,7 @@ repeats the request through it (`--impersonate <Http:ImpersonateTarget>`; wrappe
 | `Http:AcceptLanguage` | `en-US,en;q=0.9` | |
 | `Http:Platform` | `Windows` | `sec-ch-ua-platform` |
 | `Http:ImpersonateBinary` | `curl-impersonate` | empty or missing = off (logged once) |
-| `Http:ImpersonateTarget` | `chrome` | also what yt-dlp gets as `--impersonate` |
+| `Http:ImpersonateTarget` | `chrome` | also what yt-dlp gets as `--impersonate`; for curl-impersonate a family name becomes the newest `curl_<name>NNN` wrapper's version |
 | `Http:TimeoutSeconds` | `15` | per request; `ProviderHttpRequest.Timeout` overrides |
 | `Http:CookieLifetimeMinutes` | `10` | |
 | `Http:MaxResponseBytes` | `8388608` | bodies are truncated beyond this |
@@ -60,7 +60,7 @@ public sealed class ExampleProvider : EmbedProviderBase
             return ResolveResult.NotFound("no file");
 
         var stream = new ResolvedStream { Url = url, Headers = SiteHeaders(context, BaseUrl(context)) };
-        return FoundOrFailed(await HlsProbe.KeepWorkingAsync(context, [stream], ct), 1);  // checks #EXTM3U, fills Height
+        return FoundOrFailed(await HlsProbe.KeepWorkingAsync(context, [stream], ct), 1);  // checks playlist + first segment, fills Height
     }
 }
 ```
@@ -75,8 +75,9 @@ What the base gives you:
 * `GetApiAsync` (fetch/XHR headers) and `GetPageAsync` (`document`/`iframe` navigation).
 * `CheckAvailabilityAsync`: one GET of the player page. Override it when the page always answers 200 — ask the
   provider's API instead, still with one request and no decryption.
-* `HlsProbe.FetchAsync` (one playlist fetch with the stream's headers → height + parsed renditions) and
-  `KeepWorkingAsync` (parallel probe, drops dead mirrors).
+* `HlsProbe.FetchAsync` (playlist, best variant and the first KB of its first segment, with the stream's headers →
+  height, parsed renditions and `DisguisedSegments` when segments hide behind a PNG) and `KeepWorkingAsync`
+  (parallel probe, drops mirrors whose playlist or first segment is dead).
 * `Failure`, `FoundOrFailed`, `ToAvailability` for outcome mapping; parse/decrypt exceptions thrown from
   `ResolveCoreAsync` are reported as `Error`.
 
@@ -106,6 +107,7 @@ impersonation stay consistent, return `ResolveResult`s instead of throwing, and 
 | `vidrock` | `https://vidrock.net` | `/api/…` → AES-256-GCM encrypted server URLs (key setting) → HLS per server, language filter |
 | `moviesapi` | `https://moviesapi.to` | `/api/vidora/v1/…` with `x-player-key` → HLS master + WebVTT |
 | `vidlink` | `https://vidlink.pro` | token from `TokenServiceUrl` (third party) → `/api/b/…` → MP4 per quality (or HLS) + subtitles |
+| `vidnest` | `https://vidnest.fun` | `promox.vidnest.fun/{server}/…` per server in `Servers` (parallel) → AES-256-GCM envelope (key SHA-256(`n|DecryptionKey`)) → stream list with CDN headers; 5xx = server lacks the title |
 
 ## Tests
 

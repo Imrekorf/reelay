@@ -42,6 +42,9 @@ public class MediaRequest
     /// <summary>Provider the user chose; null = auto.</summary>
     public string? PreferredProviderKey { get; set; }
 
+    /// <summary>Strict minimum stream height for this request (0 = any); null = Selection:MinHeight/AcceptLowerQuality.</summary>
+    public int? MinHeight { get; set; }
+
     /// <summary>Provider that delivered the last successful job of this request; tried first for the next job.</summary>
     public string? StickyProviderKey { get; set; }
 

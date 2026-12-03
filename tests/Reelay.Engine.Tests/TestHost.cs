@@ -189,7 +189,7 @@ public sealed class FakeValidator : IMediaValidator
 {
     public Func<string, ValidationResult?>? Behaviour { get; set; }
 
-    public Task<ValidationResult> ValidateAsync(string path, int? expectedRuntimeMinutes, CancellationToken cancellationToken) =>
+    public Task<ValidationResult> ValidateAsync(string path, ExpectedRuntime? expected, CancellationToken cancellationToken) =>
         Task.FromResult(Behaviour?.Invoke(path) ?? new ValidationResult(true,
             new MediaFileInfo(TimeSpan.FromMinutes(40), 1920, 1080, "h264", "aac", ["en"], 1000), null));
 }

@@ -35,6 +35,15 @@ public sealed class SettingsService(SettingsCatalog catalog, SettingsStore store
         return ServiceResult<SettingDto>.Ok(await ToDtoAsync(setting, cancellationToken));
     }
 
+    /// <summary>The unmasked value of an editable setting; read-only (bootstrap) secrets stay hidden.</summary>
+    public async Task<ServiceResult<SettingDto>> RevealAsync(string key, CancellationToken cancellationToken)
+    {
+        var found = FindEditable(key);
+        if (found.Value is not { } setting)
+            return found.Failure<SettingDto>();
+        return ServiceResult<SettingDto>.Ok(await ToDtoAsync(setting, cancellationToken, reveal: true));
+    }
+
     public async Task<ServiceResult<SettingDto>> ResetAsync(string key, CancellationToken cancellationToken)
     {
         var found = FindEditable(key);
@@ -52,19 +61,20 @@ public sealed class SettingsService(SettingsCatalog catalog, SettingsStore store
         var setting => ServiceResult<SettingDescriptor>.Ok(setting),
     };
 
-    private async Task<SettingDto> ToDtoAsync(SettingDescriptor setting, CancellationToken cancellationToken)
+    private async Task<SettingDto> ToDtoAsync(SettingDescriptor setting, CancellationToken cancellationToken, bool reveal = false)
     {
         var rows = await store.GetRowsAsync(cancellationToken);
-        return ToDto(setting, rows.GetValueOrDefault(setting.Key));
+        return ToDto(setting, rows.GetValueOrDefault(setting.Key), reveal);
     }
 
-    private SettingDto ToDto(SettingDescriptor setting, Setting? row)
+    private SettingDto ToDto(SettingDescriptor setting, Setting? row, bool reveal = false)
     {
+        var value = EffectiveValue(setting);
         var source = configuration.SourceOf(setting.Key, setting.IsList);
         var fromDatabase = source == ConfigurationLayers.Database;
         return new SettingDto(
             setting.Key,
-            Masked(setting, EffectiveValue(setting)),
+            reveal ? value : Masked(setting, value),
             setting.IsSecret,
             source,
             setting.Description,
