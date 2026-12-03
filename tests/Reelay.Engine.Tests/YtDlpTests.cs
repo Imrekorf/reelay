@@ -64,6 +64,18 @@ public class YtDlpTests
     }
 
     [Fact]
+    public void Disguised_segments_are_copied_as_mpegts_before_the_remux()
+    {
+        var spec = Spec() with { Stream = Spec().Stream with { DisguisedSegments = true } };
+        var args = YtDlpArguments.Build(spec, new DownloaderOptions());
+
+        Assert.Equal("FFmpegCopyStream", ValueAfter(args, "--use-postprocessor"));
+        Assert.Equal("CopyStream+ffmpeg_i:-f mpegts", ValueAfter(args, "--postprocessor-args"));
+        Assert.Equal("b", ValueAfter(args, "--format"));
+        Assert.DoesNotContain("--use-postprocessor", YtDlpArguments.Build(Spec(), new DownloaderOptions()));
+    }
+
+    [Fact]
     public void Format_selector_prefers_audio_languages_in_order()
     {
         Assert.Equal("bv*+ba[language^=en]/bv*+ba[language^=de]/bv*+ba/b", YtDlpArguments.BuildFormatSelector(["en", "ger"]));

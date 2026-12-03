@@ -49,6 +49,12 @@ public sealed record ResolvedStream
     // </summary>
     public string? Impersonate { get; init; }
 
+    /// <summary>
+    /// The HLS segments are MPEG-TS hidden behind a small PNG image, so the downloader must read them as MPEG-TS.
+    /// Set by the playlist probe.
+    /// </summary>
+    public bool DisguisedSegments { get; init; }
+
     // <summary>Vertical resolution if the provider tells it (or the master playlist shows it).</summary>
     public int? Height { get; init; }
 

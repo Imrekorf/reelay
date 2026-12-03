@@ -55,7 +55,7 @@ public class LiveProviderTests(ITestOutputHelper output)
         var elapsed = watch.Elapsed;
         output.WriteLine($"{key} {item}: {result.Outcome} in {elapsed.TotalMilliseconds:0} ms {result.Detail}");
         foreach (var s in result.Streams)
-            output.WriteLine($"  {s.Format} {s.Height}p {s.Label} subs={s.Subtitles.Count} {s.Url}");
+            output.WriteLine($"  {s.Format} {s.Height}p {s.Label} subs={s.Subtitles.Count} disguised={s.DisguisedSegments} {s.Url}");
 
         if (result.Outcome == ResolveOutcome.NotAvailable)
             return; // the catalogue changes; NotAvailable is a valid answer

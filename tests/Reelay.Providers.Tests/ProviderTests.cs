@@ -50,10 +50,56 @@ public class HlsPlaylistTests
         Assert.Null(playlist.MaxHeight);
     }
 
+    [Fact]
+    public void Media_playlist_lists_its_segments()
+    {
+        var playlist = HlsPlaylist.Parse("#EXTM3U\n#EXTINF:6,\nseg0.ts\n#EXTINF:6,\nhttps://other.example/seg1.png\n#EXT-X-ENDLIST\n", new Uri("https://cdn.example/x/index.m3u8"));
+        Assert.Equal([new Uri("https://cdn.example/x/seg0.ts"), new Uri("https://other.example/seg1.png")], playlist.Segments);
+        Assert.Empty(HlsPlaylist.Parse(Fixture.Read("vixsrc-master.m3u8"), new Uri("https://vixsrc.to/")).Segments);
+    }
+
     [Theory]
     [InlineData("<html>Forbidden</html>")]
     [InlineData("")]
     public void Non_playlists_are_invalid(string text) => Assert.False(HlsPlaylist.Parse(text, new Uri("https://cdn.example/")).IsValid);
+}
+
+public class HlsProbeTests
+{
+    private const string Master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080\nhigh.m3u8\n";
+    private const string MediaPlaylist = "#EXTM3U\n#EXTINF:8,\nhttps://seg.example/s0\n#EXTINF:8,\nhttps://seg.example/s1\n";
+    private static readonly string PngThenTs = "\uFFFDPNG\r\n\u001a\n\0\0\0\rIHDR" + new string('G', 8);
+
+    private static FakeHttp Cdn(ProviderHttpResponse segment) => new(req => req.Url.AbsolutePath switch
+    {
+        "/master.m3u8" => FakeHttp.Ok(Master, req.Url),
+        "/high.m3u8" => FakeHttp.Ok(MediaPlaylist, req.Url),
+        "/s0" => segment,
+        _ => FakeHttp.Status(HttpStatusCode.NotFound),
+    });
+
+    private static Task<HlsProbe.Result?> Probe(IProviderHttp http) =>
+        HlsProbe.FetchAsync(Contexts.Create(http), new ResolvedStream { Url = new Uri("https://cdn.example/master.m3u8") }, CancellationToken.None);
+
+    [Fact]
+    public async Task Checks_the_first_segment_of_the_best_variant()
+    {
+        var http = Cdn(FakeHttp.Ok("G@\u0011"));
+        var result = await Probe(http);
+
+        Assert.NotNull(result);
+        Assert.Equal(1080, result.Stream.Height);
+        Assert.False(result.Stream.DisguisedSegments);
+        Assert.Equal(["/master.m3u8", "/high.m3u8", "/s0"], http.Requests.Select(r => r.Url.AbsolutePath));
+    }
+
+    [Fact]
+    public async Task Segments_behind_a_png_are_flagged() =>
+        Assert.True((await Probe(Cdn(FakeHttp.Ok(PngThenTs))))!.Stream.DisguisedSegments);
+
+    [Fact]
+    public async Task Dead_segments_drop_the_stream() =>
+        Assert.Null(await Probe(Cdn(FakeHttp.Status(HttpStatusCode.NotFound))));
 }
 
 public class UrlTests
@@ -140,7 +186,9 @@ public class VixSrcTests
         {
             "/api/tv/1399/1/1" => FakeHttp.Ok(Fixture.Read("vixsrc-api.json")),
             "/embed/629736" => FakeHttp.Ok(Fixture.Read("vixsrc-embed.html")),
+            "/playlist/170060" when req.Url.Query.Contains("rendition=720p") => FakeHttp.Ok("#EXTM3U\n#EXTINF:4,\nseg0.ts\n", req.Url),
             "/playlist/170060" => FakeHttp.Ok(Fixture.Read("vixsrc-master.m3u8"), req.Url),
+            "/playlist/seg0.ts" => FakeHttp.Ok("G@"),
             _ => FakeHttp.Status(HttpStatusCode.NotFound),
         });
 
@@ -153,7 +201,9 @@ public class VixSrcTests
         Assert.Equal("https://vixsrc.to/", stream.Headers["Referer"]);
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1801336495), stream.ExpiresAt);
         Assert.Contains(stream.Subtitles, s => s.Language == "de" && s.Format == "m3u8");
-        Assert.Equal(3, http.Requests.Count);
+        Assert.False(stream.DisguisedSegments);
+        Assert.Equal(5, http.Requests.Count);
+        Assert.Equal("bytes=0-1023", http.Requests[^1].Headers!["Range"]);
     }
 
     [Fact]

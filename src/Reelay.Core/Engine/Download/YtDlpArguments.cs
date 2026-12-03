@@ -23,7 +23,7 @@ public static class YtDlpArguments
         var args = new List<string>();
         args.AddRange(OutputAndProgress(spec));
         args.AddRange(Transfer(options));
-        args.AddRange(FormatAndContainer(options));
+        args.AddRange(FormatAndContainer(spec, options));
         args.AddRange(StreamSpecific(spec));
         args.AddRange(SplitExtra(options.ExtraArguments));
         args.Add("--");
@@ -70,12 +70,13 @@ public static class YtDlpArguments
         return args;
     }
 
-    private static IEnumerable<string> FormatAndContainer(DownloaderOptions o)
+    private static IEnumerable<string> FormatAndContainer(DownloadSpec spec, DownloaderOptions o)
     {
         var container = string.IsNullOrWhiteSpace(o.Container) ? "mkv" : o.Container.Trim().ToLowerInvariant();
         return
         [
-            "--format", BuildFormatSelector(o.PreferredAudioLanguages),
+            // yt-dlp merges before user postprocessors run, so a merged file would reach the MPEG-TS copy below.
+            "--format", spec.Stream.DisguisedSegments ? "b" : BuildFormatSelector(o.PreferredAudioLanguages),
             "--merge-output-format", container,
             "--remux-video", container,
         ];
@@ -87,6 +88,16 @@ public static class YtDlpArguments
         {
             yield return "--impersonate";
             yield return spec.Stream.Impersonate.Trim();
+        }
+
+        if (spec.Stream.DisguisedSegments)
+        {
+            // The download is MPEG-TS with a PNG in front of every segment; read as MPEG-TS, ffmpeg skips the
+            // images. User postprocessors run before the remux, so the remux gets a clean file.
+            yield return "--use-postprocessor";
+            yield return "FFmpegCopyStream";
+            yield return "--postprocessor-args";
+            yield return "CopyStream+ffmpeg_i:-f mpegts";
         }
 
         foreach (var (name, value) in spec.Stream.Headers)

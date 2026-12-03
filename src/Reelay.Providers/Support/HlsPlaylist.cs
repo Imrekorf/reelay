@@ -20,6 +20,9 @@ public sealed partial class HlsPlaylist
     public IReadOnlyList<HlsVariant> Variants { get; private init; } = [];
     public IReadOnlyList<HlsRendition> Renditions { get; private init; } = [];
 
+    /// <summary>Segment URLs of a media playlist.</summary>
+    public IReadOnlyList<Uri> Segments { get; private init; } = [];
+
     /// <summary>Highest variant height, or null when no variant declares a resolution.</summary>
     public int? MaxHeight => Variants.Select(v => v.Height).Where(h => h is > 0).DefaultIfEmpty(null).Max();
 
@@ -31,6 +34,7 @@ public sealed partial class HlsPlaylist
 
         var variants = new List<HlsVariant>();
         var renditions = new List<HlsRendition>();
+        var segments = new List<Uri>();
         Dictionary<string, string>? pendingVariant = null;
         foreach (var line in lines)
         {
@@ -38,16 +42,18 @@ public sealed partial class HlsPlaylist
                 pendingVariant = ParseAttributes(line[StreamInfTag.Length..]);
             else if (line.StartsWith(MediaTag, StringComparison.Ordinal))
                 renditions.Add(ToRendition(ParseAttributes(line[MediaTag.Length..]), baseUrl));
-            else if (!line.StartsWith('#'))
+            else if (!line.StartsWith('#') && Resolve(baseUrl, line) is { } url)
             {
-                // A URI line belongs to the #EXT-X-STREAM-INF right above it.
-                if (pendingVariant is not null && Resolve(baseUrl, line) is { } url)
+                // A URI line belongs to the #EXT-X-STREAM-INF right above it; any other is a segment.
+                if (pendingVariant is not null)
                     variants.Add(ToVariant(pendingVariant, url));
+                else
+                    segments.Add(url);
                 pendingVariant = null;
             }
         }
 
-        return new HlsPlaylist { IsValid = true, Variants = variants, Renditions = renditions };
+        return new HlsPlaylist { IsValid = true, Variants = variants, Renditions = renditions, Segments = segments };
     }
 
     private const string StreamInfTag = "#EXT-X-STREAM-INF:";

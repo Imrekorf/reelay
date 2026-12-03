@@ -60,7 +60,7 @@ public sealed class ExampleProvider : EmbedProviderBase
             return ResolveResult.NotFound("no file");
 
         var stream = new ResolvedStream { Url = url, Headers = SiteHeaders(context, BaseUrl(context)) };
-        return FoundOrFailed(await HlsProbe.KeepWorkingAsync(context, [stream], ct), 1);  // checks #EXTM3U, fills Height
+        return FoundOrFailed(await HlsProbe.KeepWorkingAsync(context, [stream], ct), 1);  // checks playlist + first segment, fills Height
     }
 }
 ```
@@ -75,8 +75,9 @@ What the base gives you:
 * `GetApiAsync` (fetch/XHR headers) and `GetPageAsync` (`document`/`iframe` navigation).
 * `CheckAvailabilityAsync`: one GET of the player page. Override it when the page always answers 200 — ask the
   provider's API instead, still with one request and no decryption.
-* `HlsProbe.FetchAsync` (one playlist fetch with the stream's headers → height + parsed renditions) and
-  `KeepWorkingAsync` (parallel probe, drops dead mirrors).
+* `HlsProbe.FetchAsync` (playlist, best variant and the first KB of its first segment, with the stream's headers →
+  height, parsed renditions and `DisguisedSegments` when segments hide behind a PNG) and `KeepWorkingAsync`
+  (parallel probe, drops mirrors whose playlist or first segment is dead).
 * `Failure`, `FoundOrFailed`, `ToAvailability` for outcome mapping; parse/decrypt exceptions thrown from
   `ResolveCoreAsync` are reported as `Error`.
 
