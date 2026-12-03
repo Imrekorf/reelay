@@ -41,7 +41,7 @@ public class RealToolsTests
 
         Assert.True(result.Success, result.Detail);
         Assert.EndsWith(".mkv", result.VideoPath);
-        var validation = await new FfprobeValidator(monitor, new StaticMonitor<ValidationOptions>(new ValidationOptions())).ValidateAsync(result.VideoPath!, 1, default);
+        var validation = await new FfprobeValidator(monitor, new StaticMonitor<ValidationOptions>(new ValidationOptions())).ValidateAsync(result.VideoPath!, null, default);
         Assert.True(validation.IsValid, validation.Reason);
         Assert.Equal(720, validation.Info!.Height);
         Directory.Delete(dir, true);

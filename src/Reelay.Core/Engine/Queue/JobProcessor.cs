@@ -238,7 +238,7 @@ public sealed class JobProcessor(
 
     private async Task<MediaFileInfo?> ValidateAsync(DownloadJob job, ResolveSession session, string providerKey, Downloaded downloaded, CancellationToken ct)
     {
-        var validation = await validator.ValidateAsync(downloaded.Result.VideoPath!, ExpectedRuntime(job), ct).ConfigureAwait(false);
+        var validation = await validator.ValidateAsync(downloaded.Result.VideoPath!, ExpectedRuntimeOf(job), ct).ConfigureAwait(false);
         await recorder.RecordAsync(new ProviderAttempt
         {
             ProviderKey = providerKey,
@@ -308,7 +308,7 @@ public sealed class JobProcessor(
         if (job.OutputPath is not { } path || job.ProviderKey is not { } providerKey)
             return false;
         if (staging.Contains(job.Id, path) && File.Exists(path)
-            && await validator.ValidateAsync(path, ExpectedRuntime(job), ct).ConfigureAwait(false) is { IsValid: true, Info: { } info })
+            && await validator.ValidateAsync(path, ExpectedRuntimeOf(job), ct).ConfigureAwait(false) is { IsValid: true, Info: { } info })
         {
             logger.LogInformation("Job {Job}: retrying the import of the staged file from {Provider}", job.Id, providerKey);
             await SetStatusAsync(job, JobStatus.Importing, ct).ConfigureAwait(false);
@@ -336,7 +336,11 @@ public sealed class JobProcessor(
         catch (TimeoutException) { }
     }
 
-    private static int? ExpectedRuntime(DownloadJob job) => job.RuntimeMinutes ?? job.Request.RuntimeMinutes;
+    // A movie job carries the movie's runtime; an episode without its own falls back to the show's typical one.
+    private static ExpectedRuntime? ExpectedRuntimeOf(DownloadJob job) =>
+        job.RuntimeMinutes is > 0 and var own ? new ExpectedRuntime(own, IsExact: true)
+        : job.Request.RuntimeMinutes is > 0 and var typical ? new ExpectedRuntime(typical, IsExact: job.Request.Kind == MediaKind.Movie)
+        : null;
 
     private async Task MarkStartedAsync(DownloadJob job, CancellationToken ct)
     {

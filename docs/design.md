@@ -237,8 +237,8 @@ downloader (`--downloader m3u8:native`, `--concurrent-fragments Downloader:Concu
 blocked (403) without it is retried once with `Downloader:FallbackImpersonate`. Other flags: the stream's headers (`--add-header`), `--retries`/
 `--fragment-retries`, `--ffmpeg-location`, `--newline --progress-template` (parsed into job progress, speed, ETA),
 output into the staging folder, remux into `Downloader:Container` (mkv default). Subtitles from the provider are
-downloaded with the same headers and converted to SRT with ffmpeg. `ffprobe` validates the result (duration ≥ `Validation:MinRuntimeRatio`
-× TMDB runtime, has video and audio). Signed URL expired (HTTP 403/410 mid-download) → re-resolve the same
+downloaded with the same headers and converted to SRT with ffmpeg. `ffprobe` validates the result (duration within `Validation:RuntimeTolerance`
+of the movie's or episode's TMDB runtime, `ShowRuntimeTolerance` when only the show's typical runtime is known; has video and audio). Signed URL expired (HTTP 403/410 mid-download) → re-resolve the same
 provider once before falling back.
 
 ## TODO

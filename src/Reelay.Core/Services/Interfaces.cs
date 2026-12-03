@@ -158,9 +158,15 @@ public sealed record MediaFileInfo(
 
 public sealed record ValidationResult(bool IsValid, MediaFileInfo? Info, string? Reason);
 
+/// <summary>
+/// TMDB runtime a download should match. <paramref name="IsExact"/>: the title's own runtime (movie, episode);
+/// false: only the show's typical episode runtime is known.
+/// </summary>
+public sealed record ExpectedRuntime(int Minutes, bool IsExact);
+
 public interface IMediaValidator
 {
-    Task<ValidationResult> ValidateAsync(string path, int? expectedRuntimeMinutes, CancellationToken cancellationToken);
+    Task<ValidationResult> ValidateAsync(string path, ExpectedRuntime? expected, CancellationToken cancellationToken);
 }
 
 // ---------- integrations [integrations] ----------

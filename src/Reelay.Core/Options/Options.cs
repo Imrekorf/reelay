@@ -171,8 +171,17 @@ public sealed class ValidationOptions
 {
     public const string Section = "Validation";
 
-    /// <summary>Reject files shorter than this fraction of TMDB's runtime (trailers, ads); 0 = off.</summary>
-    public double MinRuntimeRatio { get; set; } = 0.5;
+    /// <summary>
+    /// Allowed deviation from the title's own TMDB runtime (movie, episode) as a fraction; catches trailers, ads and
+    /// wrong titles. 0 = off.
+    /// </summary>
+    public double RuntimeTolerance { get; set; } = 0.15;
+
+    /// <summary>Allowed deviation when only the show's typical episode runtime is known. 0 = off.</summary>
+    public double ShowRuntimeTolerance { get; set; } = 0.4;
+
+    /// <summary>Lower bound of the allowed deviation in minutes, for short titles (TMDB rounds to whole minutes).</summary>
+    public double MinRuntimeToleranceMinutes { get; set; } = 3;
 
     public bool RequireAudio { get; set; } = true;
 }

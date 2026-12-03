@@ -14,7 +14,7 @@ public sealed class FfprobeValidator(
     IOptionsMonitor<DownloaderOptions> downloaderOptions,
     IOptionsMonitor<ValidationOptions> validationOptions) : IMediaValidator
 {
-    public async Task<ValidationResult> ValidateAsync(string path, int? expectedRuntimeMinutes, CancellationToken cancellationToken)
+    public async Task<ValidationResult> ValidateAsync(string path, ExpectedRuntime? expected, CancellationToken cancellationToken)
     {
         if (!File.Exists(path))
             return new ValidationResult(false, null, "file does not exist");
@@ -48,10 +48,10 @@ public sealed class FfprobeValidator(
             return new ValidationResult(false, null, $"unreadable ffprobe output: {ex.Message}");
         }
 
-        return Evaluate(info, expectedRuntimeMinutes, validationOptions.CurrentValue);
+        return Evaluate(info, expected, validationOptions.CurrentValue);
     }
 
-    public static ValidationResult Evaluate(MediaFileInfo info, int? expectedRuntimeMinutes, ValidationOptions options)
+    public static ValidationResult Evaluate(MediaFileInfo info, ExpectedRuntime? expected, ValidationOptions options)
     {
         if (info.VideoCodec is null)
             return new ValidationResult(false, info, "no video stream");
@@ -59,15 +59,23 @@ public sealed class FfprobeValidator(
             return new ValidationResult(false, info, "no audio stream");
         if (info.Duration <= TimeSpan.Zero)
             return new ValidationResult(false, info, "unknown or zero duration");
-        if (options.MinRuntimeRatio > 0 && expectedRuntimeMinutes is > 0)
+        if (expected is { Minutes: > 0 } && Tolerance(expected, options) is var tolerance and > 0)
         {
-            var minimum = TimeSpan.FromMinutes(expectedRuntimeMinutes.Value * options.MinRuntimeRatio);
-            if (info.Duration < minimum)
+            var actual = info.Duration.TotalMinutes;
+            if (Math.Abs(actual - expected.Minutes) > tolerance)
                 return new ValidationResult(false, info,
-                    $"too short: {info.Duration.TotalMinutes:0.#} min, expected ≥ {minimum.TotalMinutes:0.#} min ({options.MinRuntimeRatio:0.##} × {expectedRuntimeMinutes} min)");
+                    $"{(actual < expected.Minutes ? "too short" : "too long")}: {actual:0.#} min, expected " +
+                    $"{expected.Minutes} ± {tolerance:0.#} min{(expected.IsExact ? "" : " (show's typical runtime)")}");
         }
 
         return new ValidationResult(true, info, null);
+    }
+
+    /// <summary>Allowed deviation in minutes; 0 = no runtime check.</summary>
+    private static double Tolerance(ExpectedRuntime expected, ValidationOptions options)
+    {
+        var fraction = expected.IsExact ? options.RuntimeTolerance : options.ShowRuntimeTolerance;
+        return fraction <= 0 ? 0 : Math.Max(expected.Minutes * fraction, options.MinRuntimeToleranceMinutes);
     }
 
     public static MediaFileInfo Parse(string json, long sizeBytes)

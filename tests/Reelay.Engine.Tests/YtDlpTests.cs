@@ -142,9 +142,9 @@ public class YtDlpTests
         Assert.Equal(["en"], info.AudioLanguages);
         Assert.Equal(30.02339, info.Duration.TotalSeconds, 4);
 
-        var o = new ValidationOptions { MinRuntimeRatio = 0.5 };
-        Assert.True(FfprobeValidator.Evaluate(info, 1, o).IsValid);
-        Assert.Contains("too short", FfprobeValidator.Evaluate(info, 2, o).Reason);
+        var o = new ValidationOptions { MinRuntimeToleranceMinutes = 0 };
+        Assert.True(FfprobeValidator.Evaluate(info, null, o).IsValid);
+        Assert.Contains("too short", FfprobeValidator.Evaluate(info, new ExpectedRuntime(2, IsExact: true), o).Reason);
         Assert.Equal("no audio stream", FfprobeValidator.Evaluate(info with { AudioCodec = null }, null, o).Reason);
         Assert.True(FfprobeValidator.Evaluate(info with { AudioCodec = null }, null, new ValidationOptions { RequireAudio = false }).IsValid);
     }
