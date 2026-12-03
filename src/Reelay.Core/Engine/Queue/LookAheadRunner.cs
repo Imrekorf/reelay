@@ -17,6 +17,7 @@ namespace Reelay.Core.Engine.Queue;
 public sealed class LookAheadRunner(
     IServiceScopeFactory scopeFactory,
     HedgedResolver hedgedResolver,
+    StreamChooser chooser,
     LookAheadCache cache,
     IOptionsMonitor<SelectionOptions> options,
     TimeProvider time,
@@ -33,7 +34,7 @@ public sealed class LookAheadRunner(
                 return;
             try
             {
-                var session = new ResolveSession(next.Id, next.ToMediaRef(), null);
+                var session = new ResolveSession(next.Id, next.ToMediaRef(), chooser.For(next.Request), null);
                 var r = await hedgedResolver.ResolveOneAsync(session, providerKey, ct).ConfigureAwait(false);
                 if (r is not null)
                 {

@@ -74,7 +74,9 @@ public sealed record CreateRequestDto(
     // null = auto-select.
     string? PreferredProviderKey = null,
     // Restrict auto-select to these providers; null/empty = all enabled.
-    IReadOnlyList<string>? AllowedProviderKeys = null);
+    IReadOnlyList<string>? AllowedProviderKeys = null,
+    // Strict minimum stream height (0 = any quality); null = Selection:MinHeight/AcceptLowerQuality.
+    int? MinHeight = null);
 
 public sealed record AttemptDto(
     long Id,
@@ -128,7 +130,9 @@ public sealed record RequestSummaryDto(
     RequestSourceDto Source,
     string? RequestedBy,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? CompletedAt);
+    DateTimeOffset? CompletedAt,
+    // Strict minimum stream height (0 = any); null = the configured default.
+    int? MinHeight = null);
 
 public sealed record RequestDetailsDto(
     RequestSummaryDto Summary,

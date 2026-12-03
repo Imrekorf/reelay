@@ -69,6 +69,18 @@ public static class Format
 
     public static string Height(int? height) => height is null or <= 0 ? "—" : $"{height}p";
 
+    /// <summary>Minimum qualities a request can ask for; 0 = any.</summary>
+    public static readonly IReadOnlyList<(int Height, string Label)> QualityOptions =
+        [(0, "Any quality"), (480, "480p or better"), (720, "720p or better"), (1080, "1080p or better"), (2160, "2160p (4K)")];
+
+    /// <summary>A request's minimum quality; null = the configured default.</summary>
+    public static string MinQuality(int? minHeight) => minHeight switch
+    {
+        null => "default (from settings)",
+        0 => "any",
+        var h => $"{h}p or better",
+    };
+
     public static string Csv(IEnumerable<string>? values) => values is null ? "" : string.Join(',', values);
 
     public static IReadOnlyList<string> SplitCsv(string? csv) =>

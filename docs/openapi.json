@@ -1316,6 +1316,15 @@
             "items": {
               "type": "string"
             }
+          },
+          "minHeight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -2153,6 +2162,15 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "minHeight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

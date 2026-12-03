@@ -91,7 +91,7 @@ public sealed class JobProcessor(
         if (await TryImportStagedFileAsync(job, ct).ConfigureAwait(false))
             return;
 
-        var session = new ResolveSession(job.Id, job.ToMediaRef(), lookAheadCache.Take(job.Id));
+        var session = new ResolveSession(job.Id, job.ToMediaRef(), chooser.For(job.Request), lookAheadCache.Take(job.Id));
         var exclude = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (await planner.PlanAsync(job, exclude, ct).ConfigureAwait(false) is { Count: > 0 } plan)
         {
@@ -111,7 +111,7 @@ public sealed class JobProcessor(
     /// <summary>Tries the provider's streams in order (a broken server often has a working sibling) before giving up on it.</summary>
     private async Task<Delivery> DeliverAsync(DownloadJob job, ResolveSession session, ResolvedCandidate candidate, CancellationToken ct)
     {
-        foreach (var stream in StreamsToTry(candidate))
+        foreach (var stream in StreamsToTry(candidate, session.Quality))
         {
             var delivery = await DeliverStreamAsync(job, session, candidate.Key, stream, ct).ConfigureAwait(false);
             if (delivery != Delivery.ProviderFailed)
@@ -120,9 +120,9 @@ public sealed class JobProcessor(
         return Delivery.ProviderFailed;
     }
 
-    private IEnumerable<ResolvedStream> StreamsToTry(ResolvedCandidate candidate)
+    private IEnumerable<ResolvedStream> StreamsToTry(ResolvedCandidate candidate, QualityRequirement quality)
     {
-        return chooser.Order(candidate.Result.Streams)
+        return chooser.Order(candidate.Result.Streams, quality)
             .Where(s => !ReferenceEquals(s, candidate.Stream))
             .Prepend(candidate.Stream);
     }
@@ -238,7 +238,9 @@ public sealed class JobProcessor(
 
     private async Task<MediaFileInfo?> ValidateAsync(DownloadJob job, ResolveSession session, string providerKey, Downloaded downloaded, CancellationToken ct)
     {
-        var validation = await validator.ValidateAsync(downloaded.Result.VideoPath!, ExpectedRuntimeOf(job), ct).ConfigureAwait(false);
+        var validation = CheckQuality(
+            await validator.ValidateAsync(downloaded.Result.VideoPath!, ExpectedRuntimeOf(job), ct).ConfigureAwait(false),
+            session.Quality);
         await recorder.RecordAsync(new ProviderAttempt
         {
             ProviderKey = providerKey,
@@ -256,6 +258,12 @@ public sealed class JobProcessor(
         session.LastError = $"{providerKey}: rejected – {validation.Reason}";
         return null;
     }
+
+    /// <summary>Streams of unknown height are only measured after the download.</summary>
+    private static ValidationResult CheckQuality(ValidationResult validation, QualityRequirement quality) =>
+        validation is { IsValid: true, Info.Height: var height } && quality.Rejects(height)
+            ? validation with { IsValid = false, Reason = $"{height}p is below the required {quality.MinHeight}p" }
+            : validation;
 
     private async Task<Delivery> ImportAsync(DownloadJob job, string providerKey, string videoPath, IReadOnlyList<SubtitleFile> subtitles, MediaFileInfo info, CancellationToken ct)
     {

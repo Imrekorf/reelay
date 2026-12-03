@@ -56,6 +56,16 @@ else
                     }
                 </select>
             </label>
+            <label class="field">
+                <span>Minimum quality</span>
+                <select class="input" @bind="minHeight">
+                    <option value="">Default (from settings)</option>
+                    @foreach (var (height, label) in Format.QualityOptions)
+                    {
+                        <option value="@height">@label</option>
+                    }
+                </select>
+            </label>
             <div class="request-summary muted">
                 @if (details.Kind == MediaKindDto.Tv)
                 {
@@ -85,6 +95,7 @@ else
     private IReadOnlyList<string> allowed = [];
     private EpisodeSelection? selection;
     private string preferredProvider = "";
+    private string minHeight = "";
     private bool checking;
     private bool submitting;
     private Exception? error;
@@ -130,6 +141,7 @@ else
         fullSources = null;
         selection = null;
         preferredProvider = "";
+        minHeight = "";
         if (!Format.TryParseKind(Kind, out kind))
         {
             error = new ReelayApiException(404, "Unknown media type", $"'{Kind}' is not movie or tv.");
@@ -169,7 +181,8 @@ else
             details.TmdbId,
             details.Kind == MediaKindDto.Tv ? selection!.ToRequest() : null,
             string.IsNullOrEmpty(preferredProvider) ? null : preferredProvider,
-            allowed.Count > 0 ? allowed : null);
+            allowed.Count > 0 ? allowed : null,
+            int.TryParse(minHeight, out var height) ? height : null);
 
         var id = await TryAsync(ct => Api.CreateRequestAsync(request, ct));
         submitting = false;
