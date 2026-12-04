@@ -22,12 +22,25 @@ else
             <article class="card integration" @key="i.Name">
                 <div class="row-gap">
                     <span class="dot @Tone(i)"></span>
-                    <h3>@i.Name</h3>
+                    <h3>
+                        @if (HasSettings(i))
+                        {
+                            <a href="@($"settings/integrations/{i.Name.ToLowerInvariant()}")">@i.Name</a>
+                        }
+                        else
+                        {
+                            @i.Name
+                        }
+                    </h3>
                 </div>
                 <div class="muted small">@Label(i)</div>
                 @if (!string.IsNullOrEmpty(i.Detail))
                 {
                     <div class="small wrap">@i.Detail</div>
+                }
+                @if (HasSettings(i))
+                {
+                    <a class="btn btn-sm btn-ghost" href="@($"settings/integrations/{i.Name.ToLowerInvariant()}")">Settings</a>
                 }
             </article>
         }
@@ -49,6 +62,9 @@ else
         if (result is not null) items = result;
         loading = false;
     }
+
+    private static bool HasSettings(IntegrationStatusDto i) =>
+        AppSettingsTab.IntegrationSections.Contains(i.Name, StringComparer.OrdinalIgnoreCase);
 
     private static string Tone(IntegrationStatusDto i) => !i.Configured ? "muted" : i.Reachable ? "good" : "bad";
 

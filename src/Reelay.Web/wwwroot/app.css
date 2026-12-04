@@ -360,6 +360,10 @@ input[type=checkbox]:disabled + * { opacity: .5; }
 .provider-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1rem; }
 .provider-card.disabled { opacity: .65; }
 .provider-card h3 { margin-bottom: .2rem; }
+details.panel > summary { list-style: none; cursor: pointer; user-select: none; }
+details.panel > summary::-webkit-details-marker { display: none; }
+details.panel > summary .chevron { display: inline-block; vertical-align: middle; margin-right: .5rem; color: var(--text-dim); transition: transform .15s; }
+details.panel[open] > summary .chevron { transform: rotate(180deg); }
 .provider-settings summary { cursor: pointer; color: var(--text-dim); font-size: .9rem; margin-bottom: .6rem; }
 
 .scores { display: flex; flex-direction: column; gap: .35rem; }
