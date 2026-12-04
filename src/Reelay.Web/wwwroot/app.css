@@ -110,6 +110,25 @@ code { background: var(--bg-elev-2); padding: 1px 5px; border-radius: 4px; }
 .btn-primary:hover { background: #6a48f5; }
 .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn-danger:hover { background: #d94848; }
+/* Banner on the media page while a request for the title is queued or downloading. */
+.download-banner { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; padding: 1rem 1.25rem; border-color: rgba(124, 92, 255, .45); background: linear-gradient(90deg, rgba(124, 92, 255, .12), transparent 70%), var(--bg-elev); }
+.download-banner-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .35rem; }
+.download-banner .btn { flex: none; }
+.download-banner-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+@media (max-width: 700px) { .download-banner { flex-direction: column; align-items: stretch; padding: .9rem 1rem; } }
+
+/* "Request" / "Request download": accent gradient pill, text then a download icon. */
+.btn-request {
+    gap: .55rem; padding: .6rem 1.25rem; border-radius: 999px; border: 0; color: #fff; font-weight: 650;
+    background: linear-gradient(135deg, var(--accent), #4ea1ff); box-shadow: 0 4px 14px rgba(124, 92, 255, .35);
+    transition: transform .15s, box-shadow .15s, filter .15s;
+}
+.btn-request:hover:not(:disabled) { background: linear-gradient(135deg, var(--accent), #4ea1ff); filter: brightness(1.1); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(124, 92, 255, .5); }
+.btn-request:active:not(:disabled) { transform: translateY(0); }
+.btn-request:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.btn-request:disabled { box-shadow: none; filter: grayscale(.4); }
+.btn-request.btn-sm { padding: .4rem .95rem; }
+.btn-request .icon-download { flex: none; }
 .btn-ghost { background: transparent; }
 .btn-sm { padding: .3rem .7rem; font-size: .85rem; }
 
@@ -494,6 +513,30 @@ input[type=checkbox]:disabled + * { opacity: .5; }
 .media-card { position: relative; }
 .card-link { display: flex; flex-direction: column; gap: .5rem; color: inherit; flex: 1; }
 .card-link:hover { text-decoration: none; }
+/* "In library" / "Partial" tag, same look on the poster cards and the details page (matches .kind-tag). */
+.library-tag {
+    display: inline-block; padding: .15rem .5rem; border-radius: 999px;
+    font-size: .7rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; line-height: 1.4; white-space: nowrap;
+    color: #fff; background: rgba(13, 15, 20, .72); border: 1px solid rgba(255, 255, 255, .18);
+    backdrop-filter: blur(4px);
+}
+.library-tag-full { color: var(--success); border-color: rgba(47, 191, 113, .5); }
+.library-tag-partial { color: var(--warn); border-color: rgba(240, 180, 41, .5); }
+/* On a poster: top-left, so the Movie/TV tag in the top-right stays visible. */
+.library-tag-hero { position: absolute; top: .9rem; right: .9rem; z-index: 1; }
+
+/* "Play on Jellyfin": bottom-right of the media header, in Jellyfin's purple-to-blue. */
+.play-jellyfin {
+    position: absolute; right: 1.1rem; bottom: 1.1rem; z-index: 1;
+    display: inline-flex; align-items: center; gap: .5rem; padding: .6rem 1.1rem; border-radius: 999px;
+    font-weight: 650; font-size: .9rem; color: #fff; text-decoration: none;
+    background: linear-gradient(135deg, #aa5cc3, #00a4dc); box-shadow: 0 4px 14px rgba(0, 164, 220, .35);
+    transition: transform .15s, box-shadow .15s, filter .15s;
+}
+.play-jellyfin:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 6px 18px rgba(0, 164, 220, .5); text-decoration: none; }
+.play-jellyfin:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.media-hero.has-play .media-hero-inner { padding-bottom: 4.5rem; } /* room so the button never covers the text */
+.library-tag-corner { position: absolute; top: .5rem; left: .5rem; z-index: 1; pointer-events: none; }
 /* Covers the poster only (2:3, like .poster-md); lets clicks through except on the button itself. */
 .card-overlay {
     position: absolute; top: 0; left: 0; right: 0; aspect-ratio: 2 / 3; display: flex; align-items: flex-end; justify-content: center;

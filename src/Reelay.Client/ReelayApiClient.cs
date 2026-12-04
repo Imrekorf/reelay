@@ -73,6 +73,18 @@ public sealed class ReelayApiClient(HttpClient http)
             $"api/media/{KindSegment(kind)}/{tmdbId}/sources" +
             Query(("season", season?.ToString()), ("episode", episode?.ToString()), ("providers", Csv(providers))), ct);
 
+    // ---------- library ----------
+
+    /// <summary>Whether (and for series: how much of) a title is already in Jellyfin.</summary>
+    public Task<LibraryStatusDto> GetLibraryStatusAsync(MediaKindDto kind, int tmdbId, CancellationToken ct = default) =>
+        GetAsync<LibraryStatusDto>($"api/library/{KindSegment(kind)}/{tmdbId}", ct);
+
+    /// <summary>Library state of many titles of one kind at once (max 100): TMDB id → state.</summary>
+    public Task<IReadOnlyDictionary<int, LibraryStateDto>> GetLibraryStatesAsync(
+        MediaKindDto kind, IEnumerable<int> tmdbIds, CancellationToken ct = default) =>
+        GetAsync<IReadOnlyDictionary<int, LibraryStateDto>>(
+            $"api/library/{KindSegment(kind)}/status{Query(("ids", string.Join(',', tmdbIds)))}", ct);
+
     // ---------- requests ----------
 
     public Task<PagedResult<RequestSummaryDto>> GetRequestsAsync(
