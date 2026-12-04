@@ -1,4 +1,6 @@
 using Reelay.Core.Engine.Download;
+using Reelay.Core.Engine.Queue;
+using Reelay.Core.Entities;
 using Reelay.Core.Engine.Validation;
 using Reelay.Core.Options;
 using Reelay.Core.Services;
@@ -138,6 +140,25 @@ public class YtDlpTests
     {
         string[] lines = ["ERROR: [generic] index: Unable to download webpage: HTTP Error 403: Forbidden"];
         Assert.Equal(DownloadFailure.Expired, YtDlpFailureClassifier.Classify(lines, 0, Now.AddMinutes(-1), Now).Failure);
+    }
+
+    [Fact]
+    public void Missing_ffmpeg_is_a_local_problem_not_the_providers()
+    {
+        string[] lines = ["ERROR: Postprocessing: ffmpeg not found. Please install or provide the path using --ffmpeg-location"];
+        var (failure, detail) = YtDlpFailureClassifier.Classify(lines, 0, null, Now);
+
+        Assert.Equal(DownloadFailure.ToolError, failure);
+        Assert.Equal(AttemptOutcome.LocalError, JobOutcomes.ForDownload(new DownloadResult(false, null, [], failure, 0, null, TimeSpan.Zero, detail)));
+    }
+
+    [Fact]
+    public void Ffmpeg_location_is_a_real_path_never_a_bare_command_name()
+    {
+        Assert.Equal("/opt/ffmpeg", YtDlpArguments.FfmpegLocation("/opt/ffmpeg"));
+        Assert.Null(YtDlpArguments.FfmpegLocation(" "));
+        // Not on PATH: nothing is passed (a bare name would be read by yt-dlp as a folder).
+        Assert.Null(YtDlpArguments.FfmpegLocation("definitely-not-installed-ffmpeg"));
     }
 
     [Fact]

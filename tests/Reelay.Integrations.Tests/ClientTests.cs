@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Reelay.Core.Options;
 using Reelay.Integrations.Arr;
@@ -114,7 +115,7 @@ public class JellyfinClientTests
         var client = new JellyfinClient(http,
             TestOptions.Of(new JellyfinOptions { BaseUrl = "http://jf:8096", ApiKey = "k", LibraryRootPath = "/media" }),
             TestOptions.Of(new LibraryOptions { RootPath = "/srv/library" }),
-            NullLogger<JellyfinClient>.Instance);
+            new MemoryCache(new MemoryCacheOptions()), NullLogger<JellyfinClient>.Instance);
 
         Assert.True(await client.NotifyChangedAsync(["/srv/library/movies/X (2020)/X (2020).mkv"], default));
 
@@ -134,7 +135,7 @@ public class JellyfinClientTests
             ? new HttpResponseMessage(HttpStatusCode.NoContent)
             : new HttpResponseMessage(HttpStatusCode.BadRequest));
         var client = new JellyfinClient(http, TestOptions.Of(new JellyfinOptions { BaseUrl = "http://jf:8096", ApiKey = "k" }),
-            TestOptions.Of(new LibraryOptions()), NullLogger<JellyfinClient>.Instance);
+            TestOptions.Of(new LibraryOptions()), new MemoryCache(new MemoryCacheOptions()), NullLogger<JellyfinClient>.Instance);
 
         Assert.True(await client.NotifyChangedAsync(["/m/x.mkv"], default));
         Assert.Equal(2, http.Requests.Count);
@@ -188,4 +189,37 @@ public class ArrClientTests
         var radarr = new RadarrClient(new FakeHttp((_, _) => null), TestOptions.Of(new RadarrOptions { BaseUrl = "http://radarr:7878" }));
         Assert.False(radarr.IsConfigured);
     }
-}
+
+    [Fact]
+    public async Task GetLibrary_MapsMoviesAndSeriesEpisodesByTmdbId_IgnoringUnmatched()
+    {
+        var http = new FakeHttp((r, _) =>
+        {
+            var q = r.RequestUri!.Query;
+            if (q.Contains("IncludeItemTypes=Movie"))
+                return FakeHttp.Json("""{"Items":[{"Id":"m1","ProviderIds":{"Tmdb":"603"}},{"Id":"m2","ProviderIds":{}}]}""");
+            if (q.Contains("IncludeItemTypes=Series"))
+                return FakeHttp.Json("""{"Items":[{"Id":"s1","ProviderIds":{"Tmdb":"125988"}}]}""");
+            Assert.Contains("ExcludeLocationTypes=Virtual", q);
+            return FakeHttp.Json("""
+                {"Items":[
+                  {"SeriesId":"s1","ParentIndexNumber":1,"IndexNumber":1},
+                  {"SeriesId":"s1","ParentIndexNumber":1,"IndexNumber":2,"IndexNumberEnd":3},
+                  {"SeriesId":"other","ParentIndexNumber":1,"IndexNumber":1}]}
+                """);
+        });
+        var client = new JellyfinClient(http, TestOptions.Of(new JellyfinOptions { BaseUrl = "http://jf:8096", ApiKey = "k" }),
+            TestOptions.Of(new LibraryOptions()), new MemoryCache(new MemoryCacheOptions()), NullLogger<JellyfinClient>.Instance);
+
+        var library = await client.GetLibraryAsync(default);
+
+        Assert.Equal([603], library.Movies);
+        Assert.Equal([(1, 1), (1, 2), (1, 3)], library.Series[125988].Order());
+
+        Assert.Equal("m1", library.MovieItemIds[603]);
+        Assert.Equal("s1", library.SeriesItemIds[125988]);
+        Assert.Equal("http://jf:8096/web/index.html#!/details?id=m1", client.GetWebUrl("m1"));
+
+        await client.GetLibraryAsync(default); // cached
+        Assert.Equal(3, http.Requests.Count);
+    }}

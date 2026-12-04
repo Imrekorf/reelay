@@ -1,9 +1,19 @@
 @inject RequestDialogService Dialog
+@inject LibraryBadgeService Library
+@implements IDisposable
 
 @* The link and the Request button are siblings (a button inside a link is invalid HTML); the button floats over the poster on hover/focus. *@
 <div class="@Class media-card">
     <a class="card-link" href="@(Href ?? $"media/{Format.KindSegment(Item.Kind)}/{Item.TmdbId}")" title="@Item.Title">
         <Poster Url="@Item.PosterUrl" Title="@Item.Title" Size="md" Tag="@Format.Kind(Item.Kind)" />
+        @if (state == LibraryStateDto.Available)
+        {
+            <span class="library-tag library-tag-full library-tag-corner" title="Already in Jellyfin">In library</span>
+        }
+        else if (state == LibraryStateDto.Partial)
+        {
+            <span class="library-tag library-tag-partial library-tag-corner" title="Some episodes are in Jellyfin">Partial</span>
+        }
         <div class="result-body">
             <div class="result-title">@Item.Title</div>
             <div class="result-meta">
@@ -23,7 +33,14 @@
         </div>
     </a>
     <div class="card-overlay">
-        <button type="button" class="btn btn-primary btn-sm" aria-label="Request @Item.Title" @onclick="() => Dialog.Open(Item)">Request</button>
+        @if (state == LibraryStateDto.Available)
+        {
+            <button type="button" class="btn btn-request btn-sm" disabled aria-label="@Item.Title is already in your library">Already in library</button>
+        }
+        else
+        {
+            <button type="button" class="btn btn-request btn-sm" aria-label="Request @Item.Title" @onclick="() => Dialog.Open(Item)">Request <DownloadIcon Size="16" /></button>
+        }
     </div>
 </div>
 
@@ -37,4 +54,23 @@
     [Parameter] public string? Href { get; set; }
 
     [Parameter] public bool ShowOverview { get; set; }
+
+    private LibraryStateDto? state;
+    private (MediaKindDto, int)? loadedFor;
+    private bool disposed;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = (Item.Kind, Item.TmdbId);
+        if (loadedFor == key) return;
+        loadedFor = key;
+        state = null;
+
+        // Shown when the answer arrives; the card renders without it first.
+        var answer = await Library.GetAsync(Item.Kind, Item.TmdbId);
+        if (disposed || loadedFor != key) return;
+        state = answer;
+    }
+
+    public void Dispose() => disposed = true;
 }

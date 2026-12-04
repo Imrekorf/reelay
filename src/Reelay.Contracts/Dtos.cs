@@ -76,6 +76,28 @@ public sealed record MediaDetailsDto(
     // Union of subtitle languages known from <see cref="Sources"/> (cached resolves).
     IReadOnlyList<string> SubtitleLanguages);
 
+// ---------- library (Jellyfin) ----------
+
+[JsonConverter(typeof(JsonStringEnumConverter<LibraryStateDto>))]
+public enum LibraryStateDto { NotInLibrary, Partial, Available }
+
+/// <summary>Episodes of one season that Jellyfin has.</summary>
+public sealed record LibrarySeasonDto(int Season, IReadOnlyList<int> Episodes);
+
+/// <summary>
+/// Whether a title is already in the Jellyfin library. Movies: Available or NotInLibrary. Series: Available when every
+/// aired episode is there, Partial when only some are. <see cref="Enabled"/> is false when Jellyfin isn't configured.
+/// </summary>
+public sealed record LibraryStatusDto(
+    bool Enabled,
+    LibraryStateDto State,
+    int EpisodesInLibrary,
+    // Aired episodes (specials excluded) the series has on TMDB; 0 for movies.
+    int EpisodesTotal,
+    IReadOnlyList<LibrarySeasonDto> Seasons,
+    // Link to the title in the Jellyfin web UI; null when it isn't in the library.
+    string? PlayUrl = null);
+
 // ---------- requests ----------
 
 /// <summary>Which seasons/episodes to download. Episodes empty = the whole season (aired episodes).</summary>

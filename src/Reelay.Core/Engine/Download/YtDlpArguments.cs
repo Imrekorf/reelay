@@ -65,9 +65,45 @@ public static class YtDlpArguments
 
         // ffmpeg as HLS downloader is sequential; it only remuxes afterwards.
         args.AddRange(["--downloader", "m3u8:native"]);
-        if (!string.IsNullOrWhiteSpace(o.FfmpegPath))
-            args.AddRange(["--ffmpeg-location", o.FfmpegPath]);
+        if (FfmpegLocation(o.FfmpegPath) is { } ffmpeg)
+            args.AddRange(["--ffmpeg-location", ffmpeg]);
         return args;
+    }
+
+    /// <summary>
+    /// What to give --ffmpeg-location. yt-dlp wants a file or folder, not a command name: "ffmpeg" would be read as a
+    /// folder that doesn't exist ("ffmpeg not found") even when it is on PATH. So a bare name is looked up on PATH
+    /// here; when it isn't found nothing is passed and yt-dlp searches PATH itself.
+    /// </summary>
+    public static string? FfmpegLocation(string? configured)
+    {
+        if (string.IsNullOrWhiteSpace(configured))
+            return null;
+        var path = configured.Trim();
+        if (path.Contains('/') || path.Contains('\\') || Path.IsPathRooted(path))
+            return path;
+
+        var extensions = OperatingSystem.IsWindows()
+            ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE").Split(';', StringSplitOptions.RemoveEmptyEntries)
+            : [""];
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            foreach (var ext in extensions.Prepend(""))
+            {
+                try
+                {
+                    var candidate = Path.Combine(dir.Trim().Trim('"'), path + ext);
+                    if (File.Exists(candidate))
+                        return candidate;
+                }
+                catch (ArgumentException)
+                {
+                    // A malformed PATH entry.
+                }
+            }
+        }
+
+        return null;
     }
 
     private static IEnumerable<string> FormatAndContainer(DownloadSpec spec, DownloaderOptions o)

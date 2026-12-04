@@ -47,7 +47,11 @@
                 @if (details.Kind == MediaKindDto.Tv && selection is not null)
                 {
                     <p class="muted small">Choose what to download: whole seasons, or open a season for single episodes.</p>
-                    <EpisodePicker Seasons="details.Seasons" Selection="selection" OnChanged="@(() => { })" />
+                    <EpisodePicker Seasons="details.Seasons" Selection="selection" InLibrary="library?.Seasons" OnChanged="@(() => { })" />
+                }
+                @if (AlreadyInLibrary)
+                {
+                    <p class="muted small">@(details.Kind == MediaKindDto.Tv ? "Every aired episode is already in your library." : "This movie is already in your library.")</p>
                 }
             }
         </div>
@@ -60,8 +64,8 @@
                 }
             </span>
             <button type="button" class="btn" @onclick="CloseAsync">Cancel</button>
-            <button type="button" class="btn btn-primary" disabled="@(!CanSubmit)" @onclick="SubmitAsync">
-                @(submitting ? "Requesting…" : "Request download")
+            <button type="button" class="btn btn-request" disabled="@(!CanSubmit)" @onclick="SubmitAsync">
+                @(AlreadyInLibrary ? "Already in library" : submitting ? "Requesting…" : "Request download") @if (!AlreadyInLibrary) { <DownloadIcon /> }
             </button>
         </div>
     </div>
@@ -80,7 +84,11 @@
     private bool submitting;
     private Exception? error;
 
-    private bool CanSubmit => details is not null && !submitting &&
+    private LibraryStatusDto? library;
+
+    private bool AlreadyInLibrary => library is { Enabled: true, State: LibraryStateDto.Available };
+
+    private bool CanSubmit => details is not null && !submitting && !AlreadyInLibrary &&
                               (details.Kind == MediaKindDto.Movie || selection is { IsEmpty: false });
 
     private IEnumerable<ProviderDto> ProviderChoices =>
@@ -101,11 +109,19 @@
         // Details only (no provider checks), so the dialog opens fast; seasons/episodes are needed for series.
         var detailsTask = TryAsync(ct => Api.GetMediaDetailsAsync(Item.Kind, Item.TmdbId, ct), ex => error = ex);
         var providersTask = TryAsync(Api.GetProvidersAsync, _ => { });
-        await Task.WhenAll(detailsTask, providersTask);
+        // Jellyfin trouble must not block requesting: no toast, the dialog just doesn't know what's in the library.
+        var libraryTask = TryAsync(ct => Api.GetLibraryStatusAsync(Item.Kind, Item.TmdbId, ct), _ => { });
+        await Task.WhenAll(detailsTask, providersTask, libraryTask);
 
         details = detailsTask.Result;
         providers = providersTask.Result ?? [];
-        if (details?.Kind == MediaKindDto.Tv) selection = new EpisodeSelection(details.Seasons);
+        library = libraryTask.Result;
+        if (details?.Kind == MediaKindDto.Tv)
+        {
+            selection = new EpisodeSelection(details.Seasons);
+            if (library is { Enabled: true })
+                selection.SetOwned(library.Seasons.SelectMany(s => s.Episodes.Select(e => (s.Season, e))));
+        }
     }
 
     private async Task SubmitAsync()
