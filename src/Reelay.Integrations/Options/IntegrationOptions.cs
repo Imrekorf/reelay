@@ -111,6 +111,9 @@ public sealed class JellyfinOptions
     /// <summary>Dashboard → API Keys.</summary>
     public string? ApiKey { get; set; }
 
+    /// <summary>Jellyfin as the browser reaches it (links to "Play on Jellyfin"). Empty = <see cref="BaseUrl"/>.</summary>
+    public string? PublicUrl { get; set; }
+
     /// <summary>Library:RootPath as Jellyfin sees it, if it mounts the library elsewhere. Empty = same path.</summary>
     public string? LibraryRootPath { get; set; }
 

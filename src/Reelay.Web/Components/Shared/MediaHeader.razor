@@ -1,4 +1,16 @@
-<section class="media-hero" style="@HeroStyle">
+<section class="media-hero @(Library?.PlayUrl is null ? "" : "has-play")" style="@HeroStyle">
+    @if (Library is { Enabled: true, State: not LibraryStateDto.NotInLibrary })
+    {
+        <span class="library-tag library-tag-hero @(Library.State == LibraryStateDto.Available ? "library-tag-full" : "library-tag-partial")"
+              title="@LibraryHint">@(Library.State == LibraryStateDto.Available ? "In library" : "Partial")</span>
+    }
+    @if (Library?.PlayUrl is { } playUrl)
+    {
+        <a class="play-jellyfin" href="@playUrl" target="_blank" rel="noopener noreferrer" title="Open @Details.Title in Jellyfin">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" fill="currentColor" /></svg>
+            <span>Play on Jellyfin</span>
+        </a>
+    }
     <div class="media-hero-inner">
         <Poster Url="@Details.PosterUrl" Title="@Details.Title" Size="lg" />
         <div class="media-info">
@@ -42,6 +54,13 @@
 
 @code {
     [Parameter, EditorRequired] public MediaDetailsDto Details { get; set; } = default!;
+
+    /// <summary>Jellyfin state of the title; null while loading or when unknown.</summary>
+    [Parameter] public LibraryStatusDto? Library { get; set; }
+
+    private string LibraryHint => Library?.State == LibraryStateDto.Available
+        ? (Details.Kind == MediaKindDto.Tv ? "All aired episodes are in your library." : "Already in your library.")
+        : $"{Library?.EpisodesInLibrary} of {Library?.EpisodesTotal} aired episodes are in your library.";
 
     private string? HeroStyle => string.IsNullOrEmpty(Details.BackdropUrl)
         ? null

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Reelay.Core.Infrastructure;
 using Reelay.Core.Services;
 
 namespace Reelay.Core.Engine.Download;
@@ -94,6 +95,11 @@ public static partial class YtDlpFailureClassifier
         IReadOnlyList<string> diagnostics, double progress, DateTimeOffset? expiresAt, DateTimeOffset now)
     {
         var detail = Summarize(diagnostics);
+        // Our side, not the provider's: the job is rescheduled instead of trying every other source (same path as a missing yt-dlp).
+        if (diagnostics.Any(l => l.Contains("ffmpeg not found", StringComparison.OrdinalIgnoreCase)
+                                 || l.Contains("ffprobe and ffmpeg not found", StringComparison.OrdinalIgnoreCase)))
+            return (DownloadFailure.ToolError,
+                $"{ProcessRunner.StartFailurePrefix} ffmpeg: yt-dlp cannot find it (check Downloader:FfmpegPath). {detail}");
         if (diagnostics.Any(l => l.Contains("No space left on device", StringComparison.OrdinalIgnoreCase) || l.Contains("[Errno 28]", StringComparison.Ordinal)))
             return (DownloadFailure.DiskFull, detail);
 

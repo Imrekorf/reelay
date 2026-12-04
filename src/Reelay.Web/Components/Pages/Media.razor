@@ -14,7 +14,26 @@
 }
 else
 {
-    <MediaHeader Details="details" />
+    <MediaHeader Details="details" Library="library" />
+
+    @foreach (var r in running)
+    {
+        <section class="panel download-banner" @key="r.Id" aria-live="polite">
+            <div class="download-banner-main">
+                <div class="download-banner-head">
+                    <StatusBadge Status="@r.Status.ToString()" />
+                    <strong>@(r.Status == RequestStatusDto.Active ? "A download for this title is in progress" : "A download for this title is queued")</strong>
+                </div>
+                <span class="muted small">Follow the progress on the request page.</span>
+            </div>
+            <a class="btn btn-sm" href="requests/@r.Id">View request →</a>
+        </section>
+    }
+
+    @if (libraryError is not null)
+    {
+        <p class="muted small">Could not check Jellyfin: @libraryError.Message</p>
+    }
 
     @if (allowed.Count > 0)
     {
@@ -23,7 +42,7 @@ else
 
     @if (details.Kind == MediaKindDto.Tv && selection is not null)
     {
-        <EpisodePicker Seasons="details.Seasons" Selection="selection" OnChanged="@(() => { })" />
+        <EpisodePicker Seasons="details.Seasons" Selection="selection" InLibrary="library?.Seasons" OnChanged="@(() => { })" />
     }
 
     <section class="panel request-panel">
@@ -64,7 +83,15 @@ else
                 </select>
             </label>
             <div class="request-summary muted">
-                @if (details.Kind == MediaKindDto.Tv)
+                @if (AlreadyInLibrary)
+                {
+                    @(details.Kind == MediaKindDto.Tv ? "Every aired episode is already in your library." : "Already in your library.")
+                }
+                else if (DownloadBusy)
+                {
+                    @("A download for this title is already running. Open the request to follow it.")
+                }
+                else if (details.Kind == MediaKindDto.Tv)
                 {
                     @(selection is null || selection.IsEmpty ? "Select episodes above." : $"{selection.Count} episode(s) selected.")
                 }
@@ -73,8 +100,8 @@ else
                     @($"{details.Title}{(details.ReleaseDate is null ? "" : $" ({details.ReleaseDate.Value.Year})")}")
                 }
             </div>
-            <button class="btn btn-primary" disabled="@(!CanSubmit)" @onclick="SubmitAsync">
-                @(submitting ? "Requesting…" : "Request download")
+            <button class="btn btn-request" disabled="@(!CanSubmit)" @onclick="SubmitAsync">
+                @(AlreadyInLibrary ? "Already in library" : DownloadBusy ? "Download in progress" : submitting ? "Requesting…" : "Request download") @if (!AlreadyInLibrary && !DownloadBusy) { <DownloadIcon /> }
             </button>
         </div>
     </section>
@@ -93,6 +120,10 @@ else
     private MediaKindDto kind;
     private MediaDetailsDto? details;
     private IReadOnlyList<ProviderDto> providers = [];
+    // Pending/active requests of this title, oldest first; refreshed by polling.
+    private IReadOnlyList<RequestSummaryDto> running = [];
+    private LibraryStatusDto? library;
+    private Exception? libraryError;
     private IReadOnlyList<SourceAvailabilityDto>? availability;
     private IReadOnlyList<SourceAvailabilityDto>? fullSources;
     private bool sourcesLoading;
@@ -115,7 +146,29 @@ else
         : selection?.First() is { } first ? Format.Episode(first.Season, first.Episode)
         : "S01E01";
 
-    private bool CanSubmit => details is not null && !submitting &&
+    /// <summary>Jellyfin has the whole movie / every aired episode: nothing left to request.</summary>
+    private bool AlreadyInLibrary => library is { Enabled: true, State: LibraryStateDto.Available };
+
+    /// <summary>Hands the episodes Jellyfin has to the picker, so they can't be requested again.</summary>
+    private void ApplyLibrary()
+    {
+        if (selection is not null && library is { Enabled: true })
+            selection.SetOwned(library.Seasons.SelectMany(s => s.Episodes.Select(e => (s.Season, e))));
+    }
+
+    /// <summary>
+    /// A request for this title is running and there is nothing else to request: always for a movie, for a series
+    /// when every remaining episode is in the library or part of the running request.
+    /// </summary>
+    private bool DownloadBusy => running.Count > 0 &&
+                                 (details?.Kind == MediaKindDto.Movie || selection is { SelectableCount: 0 });
+
+    /// <summary>Episodes of the running requests (queued, downloading or already done), for the picker.</summary>
+    private IReadOnlyList<(int Season, int Episode)> downloadingEpisodes = [];
+
+    private void ApplyRunning() => selection?.SetDownloading(downloadingEpisodes);
+
+    private bool CanSubmit => details is not null && !submitting && !AlreadyInLibrary && !DownloadBusy &&
                               (details.Kind == MediaKindDto.Movie || selection is { IsEmpty: false });
 
     private sealed record ProviderOption(string Key, string Label);
@@ -146,6 +199,9 @@ else
         error = null;
         sourcesError = null;
         details = null;
+        running = [];
+        library = null;
+        libraryError = null;
         availability = null;
         fullSources = null;
         sourcesLoading = false;
@@ -165,12 +221,19 @@ else
         var loaded = await TryAsync(ct => Api.GetMediaDetailsAsync(kind, TmdbId, ct), ex => error = ex);
         if (mine != generation) return;
         details = loaded;
-        if (details?.Kind == MediaKindDto.Tv) selection = new EpisodeSelection(details.Seasons);
+        if (details?.Kind == MediaKindDto.Tv)
+        {
+            selection = new EpisodeSelection(details.Seasons);
+            ApplyLibrary(); // the library and running-request answers may already be in
+            ApplyRunning();
+        }
         if (details is null) return;
 
         sourcesLoading = true;
         StateHasChanged();
         _ = LoadAvailabilityAsync(); // not awaited on purpose
+        _ = LoadLibraryAsync();
+        _ = LoadRunningAsync();
         providers = await providersTask ?? [];
     }
 
@@ -193,6 +256,85 @@ else
         {
             // The visitor left the page.
         }
+    }
+
+    /// <summary>Whether Jellyfin already has the title; a failure only hides the badge, it never blocks requesting.</summary>
+    private async Task LoadLibraryAsync()
+    {
+        var mine = generation;
+        Exception? failure = null;
+        var result = await TryAsync(ct => Api.GetLibraryStatusAsync(kind, TmdbId, ct), ex => failure = ex);
+        if (mine != generation) return;
+        library = result;
+        libraryError = failure;
+        ApplyLibrary();
+        try
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The visitor left the page.
+        }
+    }
+
+    protected override void OnInitialized() =>
+        // Keeps the "download in progress" banner current: fast while something runs, slowly otherwise.
+        StartPolling(_ => RefreshRunningAsync(), initiallyActive: false);
+
+    private async Task LoadRunningAsync()
+    {
+        await RefreshRunningAsync();
+        try
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The visitor left the page.
+        }
+    }
+
+    /// <summary>Requests of this title that are queued or downloading. True while there are any.</summary>
+    private async Task<bool> RefreshRunningAsync()
+    {
+        if (details is null) return false;
+        var mine = generation;
+        var (tmdbId, mediaKind) = (details.TmdbId, details.Kind);
+
+        var active = TryAsync(ct => Api.GetRequestsAsync(RequestStatusDto.Active, 1, 50, ct), _ => { });
+        var pending = TryAsync(ct => Api.GetRequestsAsync(RequestStatusDto.Pending, 1, 50, ct), _ => { });
+        await Task.WhenAll(active, pending);
+        // A failed lookup keeps what is shown; a newer title makes this answer obsolete.
+        if (mine != generation || active.Result is null || pending.Result is null) return running.Count > 0;
+
+        var list = active.Result.Items.Concat(pending.Result.Items)
+            .Where(r => r.Kind == mediaKind && r.TmdbId == tmdbId)
+            .OrderBy(r => r.CreatedAt)
+            .ToList();
+
+        // Which episodes the running requests cover (a series only): failed/cancelled ones may be requested again.
+        var episodes = new List<(int, int)>();
+        if (mediaKind == MediaKindDto.Tv)
+        {
+            foreach (var request in list)
+            {
+                var detail = await TryAsync(ct => Api.GetRequestAsync(request.Id, ct), _ => { });
+                if (mine != generation) return running.Count > 0;
+                if (detail is null) continue;
+                episodes.AddRange(detail.Jobs
+                    .Where(j => j.Season is not null && j.Episode is not null && j.Status is not (JobStatusDto.Failed or JobStatusDto.Cancelled))
+                    .Select(j => (j.Season!.Value, j.Episode!.Value)));
+            }
+        }
+
+        var finished = running.Count > 0 && list.Count == 0;
+        running = list;
+        downloadingEpisodes = episodes;
+        ApplyRunning();
+        // Something just completed: the library probably has it now.
+        if (finished) _ = LoadLibraryAsync();
+        return list.Count > 0;
     }
 
     private string ProviderName(string key) => providers.FirstOrDefault(p => p.Key == key)?.DisplayName ?? key;
