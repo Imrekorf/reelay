@@ -44,6 +44,82 @@ public sealed partial class MetadataService(
         return [.. results.Select(r => ToSearchResult(r, null)).OfType<SearchResultDto>().Take(max)];
     }
 
+    private const int MaxDiscoverPage = 500; // TMDB's limit
+    private const int MaxGenreFilter = 10;
+    private const int MinVotesForRating = 200;
+
+    public Task<IReadOnlyList<SearchResultDto>> GetTrendingAsync(CancellationToken cancellationToken) =>
+        CachedAsync("trending", async ct =>
+            (IReadOnlyList<SearchResultDto>)[.. (await tmdb.GetTrendingAsync("week", ct)).Select(r => ToSearchResult(r, null)).OfType<SearchResultDto>()],
+            cancellationToken);
+
+    public Task<IReadOnlyList<SearchResultDto>> GetPopularAsync(MediaKind kind, int page, CancellationToken cancellationToken)
+    {
+        page = Math.Clamp(page, 1, MaxDiscoverPage);
+        return CachedAsync($"popular:{kind}:{page}", async ct =>
+            ToResults(await tmdb.GetPopularAsync(TmdbType(kind), page, ct), kind), cancellationToken);
+    }
+
+    public Task<IReadOnlyList<GenreDto>> GetGenresAsync(MediaKind kind, CancellationToken cancellationToken) =>
+        CachedAsync($"genres:{kind}", async ct =>
+            (IReadOnlyList<GenreDto>)[.. (await tmdb.GetGenresAsync(TmdbType(kind), ct)).Select(g => new GenreDto(g.Id, g.Name))],
+            cancellationToken);
+
+    public Task<IReadOnlyList<SearchResultDto>> GetByGenreAsync(MediaKind kind, int genreId, int page, CancellationToken cancellationToken) =>
+        GetByGenresAsync(kind, [genreId], DiscoverSortDto.PopularityDesc, null, null, page, cancellationToken);
+
+    public Task<IReadOnlyList<SearchResultDto>> GetByGenresAsync(
+        MediaKind kind, IReadOnlyList<int> genreIds, DiscoverSortDto sort, DateOnly? from, DateOnly? to, int page, CancellationToken cancellationToken)
+    {
+        // Sorted so the same selection always hits the same cache entry; capped so a request can't build a huge query.
+        var ids = genreIds.Distinct().Order().Take(MaxGenreFilter).ToList();
+        if (ids.Count == 0 && sort == DiscoverSortDto.PopularityDesc && from is null && to is null)
+            return GetPopularAsync(kind, page, cancellationToken);
+
+        page = Math.Clamp(page, 1, MaxDiscoverPage);
+        var (sortBy, minVotes) = TmdbSort(kind, sort);
+        return CachedAsync($"discover:{kind}:{string.Join(',', ids)}:{sortBy}:{from:yyyy-MM-dd}:{to:yyyy-MM-dd}:{page}", async ct =>
+            ToResults(await tmdb.DiscoverAsync(TmdbType(kind), ids, sortBy, minVotes, from, to, page, ct), kind), cancellationToken);
+    }
+
+    /// <summary>
+    /// TMDB names the date and title fields differently for movies and TV. Rating order needs a vote floor: without
+    /// it the top is full of titles with a single 10/10 vote.
+    /// </summary>
+    internal static (string SortBy, int MinVotes) TmdbSort(MediaKind kind, DiscoverSortDto sort)
+    {
+        var movie = kind == MediaKind.Movie;
+        return sort switch
+        {
+            DiscoverSortDto.PopularityAsc => ("popularity.asc", 0),
+            DiscoverSortDto.ReleaseDateDesc => ((movie ? "primary_release_date" : "first_air_date") + ".desc", 0),
+            DiscoverSortDto.ReleaseDateAsc => ((movie ? "primary_release_date" : "first_air_date") + ".asc", 0),
+            DiscoverSortDto.RatingDesc => ("vote_average.desc", MinVotesForRating),
+            DiscoverSortDto.RatingAsc => ("vote_average.asc", MinVotesForRating),
+            DiscoverSortDto.TitleAsc => ((movie ? "title" : "name") + ".asc", 0),
+            DiscoverSortDto.TitleDesc => ((movie ? "title" : "name") + ".desc", 0),
+            _ => ("popularity.desc", 0),
+        };
+    }
+
+    private static string TmdbType(MediaKind kind) => kind == MediaKind.Movie ? "movie" : "tv";
+
+    private IReadOnlyList<SearchResultDto> ToResults(IEnumerable<TmdbSearchItem> items, MediaKind kind) =>
+        [.. items.Select(i => ToSearchResult(i, null, kind == MediaKind.Movie ? MediaKindDto.Movie : MediaKindDto.Tv)).OfType<SearchResultDto>()];
+
+    /// <summary>Browse lists change slowly and every visitor of the home page asks for the same ones.</summary>
+    private async Task<T> CachedAsync<T>(string name, Func<CancellationToken, Task<T>> load, CancellationToken ct)
+    {
+        var o = tmdbOptions.CurrentValue;
+        var key = $"reelay:tmdb:browse:{name}:{o.Language}";
+        if (cache.TryGetValue(key, out T? cached) && cached is not null)
+            return cached;
+
+        var value = await load(ct);
+        cache.Set(key, value, TimeSpan.FromMinutes(Math.Max(1, o.CacheMinutes)));
+        return value;
+    }
+
     /// <summary>"tt0133093", "https://www.imdb.com/title/tt0133093/" → "tt0133093"; anything else null.</summary>
     internal static string? TryGetImdbId(string query)
     {

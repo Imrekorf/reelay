@@ -24,6 +24,24 @@ public interface ITmdbClient
 
     Task<TmdbSeason?> GetSeasonAsync(int tvId, int season, CancellationToken ct);
     Task<TmdbConfiguration?> GetConfigurationAsync(CancellationToken ct);
+
+    /// <summary>Trending movies and TV ("day" or "week").</summary>
+    Task<IReadOnlyList<TmdbSearchItem>> GetTrendingAsync(string window, CancellationToken ct);
+
+    /// <summary><paramref name="type"/> is "movie" or "tv".</summary>
+    Task<IReadOnlyList<TmdbSearchItem>> GetPopularAsync(string type, int page, CancellationToken ct);
+
+    /// <summary><paramref name="type"/> is "movie" or "tv".</summary>
+    Task<IReadOnlyList<TmdbGenre>> GetGenresAsync(string type, CancellationToken ct);
+
+    /// <summary>
+    /// Titles that have ALL the genres (none = any), ordered by <paramref name="sortBy"/> (TMDB sort_by, e.g.
+    /// "popularity.desc"); <paramref name="minVotes"/> &gt; 0 drops titles with fewer votes. <paramref name="from"/> and
+    /// <paramref name="to"/> bound the release date (movies) or first air date (TV), both inclusive.
+    /// <paramref name="type"/> is "movie" or "tv".
+    /// </summary>
+    Task<IReadOnlyList<TmdbSearchItem>> DiscoverAsync(
+        string type, IReadOnlyList<int> genreIds, string sortBy, int minVotes, DateOnly? from, DateOnly? to, int page, CancellationToken ct);
 }
 
 /// <summary>
@@ -78,6 +96,40 @@ public sealed class TmdbClient(
 
     public Task<TmdbConfiguration?> GetConfigurationAsync(CancellationToken ct) =>
         GetAsync<TmdbConfiguration>("configuration", ct);
+
+    public async Task<IReadOnlyList<TmdbSearchItem>> GetTrendingAsync(string window, CancellationToken ct) =>
+        (await GetAsync<TmdbSearchPage>($"trending/all/{Uri.EscapeDataString(window)}", ct))?.Results ?? [];
+
+    public async Task<IReadOnlyList<TmdbSearchItem>> GetPopularAsync(string type, int page, CancellationToken ct) =>
+        await ListAsync(type, $"{type}/popular", ct, ("page", page.ToString())) ;
+
+    public async Task<IReadOnlyList<TmdbGenre>> GetGenresAsync(string type, CancellationToken ct) =>
+        (await GetAsync<TmdbGenreList>($"genre/{type}/list", ct))?.Genres ?? [];
+
+    // with_genres: a comma means AND (a pipe would mean OR).
+    public Task<IReadOnlyList<TmdbSearchItem>> DiscoverAsync(
+        string type, IReadOnlyList<int> genreIds, string sortBy, int minVotes, DateOnly? from, DateOnly? to, int page, CancellationToken ct)
+    {
+        // TMDB names the date field differently for movies and TV.
+        var dateField = type == "movie" ? "primary_release_date" : "first_air_date";
+        return ListAsync(type, $"discover/{type}", ct,
+            ("with_genres", genreIds.Count > 0 ? string.Join(',', genreIds) : null),
+            ("sort_by", sortBy),
+            ("vote_count.gte", minVotes > 0 ? minVotes.ToString() : null),
+            ($"{dateField}.gte", from?.ToString("yyyy-MM-dd")),
+            ($"{dateField}.lte", to?.ToString("yyyy-MM-dd")),
+            ("include_adult", "false"),
+            ("page", page.ToString()));
+    }
+
+    /// <summary>List endpoints (popular, discover) leave out media_type; it is filled from <paramref name="type"/>.</summary>
+    private async Task<IReadOnlyList<TmdbSearchItem>> ListAsync(string type, string path, CancellationToken ct, params (string Key, string? Value)[] query)
+    {
+        var page = await GetAsync<TmdbSearchPage>(path, ct, query);
+        foreach (var item in page?.Results ?? [])
+            item.MediaType = type;
+        return page?.Results ?? [];
+    }
 
     /// <summary>Null on 404; <see cref="IntegrationException"/> when not configured or on other failures.</summary>
     private async Task<T?> GetAsync<T>(string path, CancellationToken ct, params (string Key, string? Value)[] query)

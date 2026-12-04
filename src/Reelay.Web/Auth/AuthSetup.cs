@@ -16,13 +16,27 @@ public static class AuthSetup
     {
         var oidc = configuration.GetSection(OidcOptions.Section).Get<OidcOptions>() ?? new OidcOptions();
         var roles = configuration.GetSection(AuthRoleOptions.Section).Get<AuthRoleOptions>() ?? new AuthRoleOptions();
-        Validate(oidc);
 
         services.AddSingleton<OidcTokenRefresher>();
         services.AddSingleton<CircuitServicesAccessor>();
         services.AddScoped<TokenStore>();
         services.AddScoped<CircuitHandler, ReelayCircuitHandler>();
         services.AddTransient<AccessTokenHandler>();
+
+        if (!roles.Enabled)
+        {
+            // Local development: no Keycloak; pair with Auth:Enabled=false on the API (it then ignores tokens).
+            services.AddAuthentication(DevAuthenticationHandler.SchemeName)
+                .AddScheme<AuthenticationSchemeOptions, DevAuthenticationHandler>(DevAuthenticationHandler.SchemeName, null);
+            services.AddAuthorizationBuilder()
+                .SetDefaultPolicy(UserPolicy(roles))
+                .SetFallbackPolicy(UserPolicy(roles))
+                .AddPolicy(Policies.Admin, p => p.RequireAuthenticatedUser().RequireRole(roles.AdminRole));
+            services.AddCascadingAuthenticationState();
+            return services;
+        }
+
+        Validate(oidc);
 
         services.AddAuthentication(o =>
             {

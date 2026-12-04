@@ -1,0 +1,40 @@
+@inject RequestDialogService Dialog
+
+@* The link and the Request button are siblings (a button inside a link is invalid HTML); the button floats over the poster on hover/focus. *@
+<div class="@Class media-card">
+    <a class="card-link" href="@(Href ?? $"media/{Format.KindSegment(Item.Kind)}/{Item.TmdbId}")" title="@Item.Title">
+        <Poster Url="@Item.PosterUrl" Title="@Item.Title" Size="md" Tag="@Format.Kind(Item.Kind)" />
+        <div class="result-body">
+            <div class="result-title">@Item.Title</div>
+            <div class="result-meta">
+                @if (Item.ReleaseDate is not null)
+                {
+                    <span>@Item.ReleaseDate.Value.Year</span>
+                }
+                @if (Item.Rating is > 0)
+                {
+                    <span class="rating">★ @Item.Rating.Value.ToString("0.0")</span>
+                }
+            </div>
+            @if (ShowOverview && !string.IsNullOrEmpty(Item.Overview))
+            {
+                <p class="result-overview">@Item.Overview</p>
+            }
+        </div>
+    </a>
+    <div class="card-overlay">
+        <button type="button" class="btn btn-primary btn-sm" aria-label="Request @Item.Title" @onclick="() => Dialog.Open(Item)">Request</button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SearchResultDto Item { get; set; } = default!;
+
+    /// <summary>Card style: "carousel-card" (fixed width, in a carousel) or "result-card" (grid cell).</summary>
+    [Parameter] public string Class { get; set; } = "result-card";
+
+    /// <summary>Link target; default is the media page.</summary>
+    [Parameter] public string? Href { get; set; }
+
+    [Parameter] public bool ShowOverview { get; set; }
+}

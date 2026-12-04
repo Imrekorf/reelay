@@ -1,0 +1,57 @@
+@page "/"
+@inherits ReelayComponentBase
+
+<PageTitle>@PageTitle("Discover")</PageTitle>
+
+<div class="page-header">
+    <h1>Discover</h1>
+    <a class="btn btn-primary" href="filter">Advanced filtering</a>
+</div>
+
+<ErrorAlert Error="error" OnRetry="LoadAsync" />
+
+<MediaCarousel Title="Trending this week" Items="trending" />
+<MediaCarousel Title="Popular movies" Items="popularMovies" />
+<MediaCarousel Title="Movie genres" Genres="movieGenres" GenreKind="MediaKindDto.Movie" />
+<MediaCarousel Title="Popular series" Items="popularSeries" />
+<MediaCarousel Title="Series genres" Genres="tvGenres" GenreKind="MediaKindDto.Tv" />
+
+@code {
+    private IReadOnlyList<SearchResultDto>? trending;
+    private IReadOnlyList<SearchResultDto>? popularMovies;
+    private IReadOnlyList<SearchResultDto>? popularSeries;
+    private IReadOnlyList<GenreDto>? movieGenres;
+    private IReadOnlyList<GenreDto>? tvGenres;
+    private Exception? error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+
+        // One error banner for all lists (e.g. TMDB not configured), not one toast per list.
+        void OnError(Exception ex) => error ??= ex;
+
+        // Each list shows up as soon as it arrives.
+        async Task Load<T>(Func<CancellationToken, Task<T>> call, Action<T> assign)
+        {
+            if (await TryAsync(call, OnError) is { } value) assign(value);
+            await InvokeAsync(StateHasChanged);
+        }
+
+        await Task.WhenAll(
+            Load(ct => Api.GetTrendingAsync(ct), v => trending = v),
+            Load(ct => Api.GetPopularAsync(MediaKindDto.Movie, 1, ct), v => popularMovies = v),
+            Load(ct => Api.GetGenresAsync(MediaKindDto.Movie, ct), v => movieGenres = v),
+            Load(ct => Api.GetPopularAsync(MediaKindDto.Tv, 1, ct), v => popularSeries = v),
+            Load(ct => Api.GetGenresAsync(MediaKindDto.Tv, ct), v => tvGenres = v));
+
+        // A failed list must not leave its spinner running.
+        trending ??= [];
+        popularMovies ??= [];
+        movieGenres ??= [];
+        popularSeries ??= [];
+        tvGenres ??= [];
+    }
+}

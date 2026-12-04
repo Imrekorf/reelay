@@ -40,6 +40,11 @@ public sealed class TmdbGenre
     public string Name { get; set; } = string.Empty;
 }
 
+public sealed class TmdbGenreList
+{
+    public List<TmdbGenre> Genres { get; set; } = [];
+}
+
 public sealed class TmdbExternalIds
 {
     public string? ImdbId { get; set; }

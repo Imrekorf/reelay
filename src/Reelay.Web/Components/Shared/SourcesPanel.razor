@@ -6,21 +6,45 @@
             {
                 <span class="muted small">checked on @Context</span>
             }
-            <button class="btn btn-sm" disabled="@Checking" @onclick="OnCheck"
+            <button class="btn btn-sm" disabled="@(Checking || Loading)" @onclick="OnCheck"
                     title="Fully resolve every provider: quality and subtitles. Takes a little while.">
                 @(Checking ? "Checking…" : FullCheck ? "Check again" : "Check sources")
             </button>
         </div>
     </div>
+
+    @if (Loading)
+    {
+        @* The details above are already readable; the provider checks fill this panel in when they finish. *@
+        <div class="media-stats sources-stats" aria-hidden="true">
+            <div class="stat"><span class="skeleton skeleton-stat"></span><span class="stat-label">sources have it</span></div>
+            <div class="stat"><span class="skeleton skeleton-stat"></span><span class="stat-label">subtitles</span></div>
+        </div>
+        <Loading Text="Checking which providers have this title…" />
+    }
+    else
+    {
+        <div class="media-stats sources-stats">
+            <div class="stat">
+                <span class="stat-value @(Available > 0 ? "good" : "bad")">@Available of @Sources.Count</span>
+                <span class="stat-label">sources have it</span>
+            </div>
+            <div class="stat">
+                <span class="stat-value">@(SubtitleLanguages.Count > 0 ? string.Join(", ", SubtitleLanguages) : "—")</span>
+                <span class="stat-label">subtitles @(SubtitleLanguages.Count > 0 ? "available" : "(unknown)")</span>
+            </div>
+        </div>
+    }
+
     @if (Checking)
     {
         <Loading Text="Resolving streams on every provider…" />
     }
-    @if (Sources.Count == 0)
+    @if (!Loading && Sources.Count == 0)
     {
         <p class="muted pad">No providers were checked.</p>
     }
-    else
+    else if (!Loading)
     {
         <div class="table-wrap">
             <table class="table">
@@ -47,8 +71,16 @@
 
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<SourceAvailabilityDto> Sources { get; set; } = [];
+    /// <summary>The quick availability check is still running (the panel shows placeholders).</summary>
+    [Parameter] public bool Loading { get; set; }
     [Parameter] public bool Checking { get; set; }
     [Parameter] public bool FullCheck { get; set; }
     [Parameter] public string? Context { get; set; }
     [Parameter] public EventCallback OnCheck { get; set; }
+
+    private int Available => Sources.Count(s => s.Availability == "Available");
+
+    private IReadOnlyList<string> SubtitleLanguages =>
+        Sources.SelectMany(s => s.SubtitleLanguages)
+            .Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l.ToLowerInvariant()).Distinct().Order().ToList();
 }

@@ -81,6 +81,9 @@ public sealed class AuthRoleOptions
 {
     public const string Section = "Auth";
 
+    /// <summary>false = no sign-in (no Keycloak), every visitor is an administrator. Local development only; same key as the API's Auth:Enabled.</summary>
+    public bool Enabled { get; set; } = true;
+
     public string AdminRole { get; set; } = "reelay-admin";
 
     /// <summary>Role needed to use the UI. Empty = any signed-in user.</summary>

@@ -9,20 +9,17 @@
 {
     @if (error is null)
     {
-        <Loading Text="Loading details and checking sources…" />
+        <Loading Text="Loading details…" />
     }
 }
 else
 {
-    <MediaHeader Details="details" Sources="Sources" />
+    <MediaHeader Details="details" />
 
     @if (allowed.Count > 0)
     {
         <p class="muted small">Limited to: @string.Join(", ", allowed.Select(ProviderName)) · <a href="@($"media/{Kind}/{TmdbId}")">use all providers</a></p>
     }
-
-    <SourcesPanel Sources="Sources" Checking="checking" FullCheck="fullSources is not null" OnCheck="CheckSourcesAsync"
-                  Context="@CheckContext" />
 
     @if (details.Kind == MediaKindDto.Tv && selection is not null)
     {
@@ -81,6 +78,11 @@ else
             </button>
         </div>
     </section>
+
+    <ErrorAlert Error="sourcesError" OnRetry="LoadAvailabilityAsync" />
+
+    <SourcesPanel Sources="Sources" Loading="sourcesLoading" Checking="checking" FullCheck="fullSources is not null"
+                  OnCheck="CheckSourcesAsync" Context="@CheckContext" />
 }
 
 @code {
@@ -91,7 +93,11 @@ else
     private MediaKindDto kind;
     private MediaDetailsDto? details;
     private IReadOnlyList<ProviderDto> providers = [];
+    private IReadOnlyList<SourceAvailabilityDto>? availability;
     private IReadOnlyList<SourceAvailabilityDto>? fullSources;
+    private bool sourcesLoading;
+    private Exception? sourcesError;
+    private int generation; // a newer title makes in-flight answers of an older one obsolete
     private IReadOnlyList<string> allowed = [];
     private EpisodeSelection? selection;
     private string preferredProvider = "";
@@ -101,7 +107,7 @@ else
     private Exception? error;
     private string? loadedKey;
 
-    private IReadOnlyList<SourceAvailabilityDto> Sources => fullSources ?? details?.Sources ?? [];
+    private IReadOnlyList<SourceAvailabilityDto> Sources => fullSources ?? availability ?? [];
 
     /// <summary>The episode "Check sources" resolves: the first selected one (S01E01 without a selection).</summary>
     private string? CheckContext =>
@@ -136,9 +142,13 @@ else
 
     private async Task LoadAsync()
     {
+        var mine = ++generation;
         error = null;
+        sourcesError = null;
         details = null;
+        availability = null;
         fullSources = null;
+        sourcesLoading = false;
         selection = null;
         preferredProvider = "";
         minHeight = "";
@@ -150,9 +160,39 @@ else
 
         allowed = Format.SplitCsv(ProvidersCsv);
         var providersTask = TryAsync(Api.GetProvidersAsync, _ => { });
-        details = await TryAsync(ct => Api.GetMediaAsync(kind, TmdbId, allowed, ct), ex => error = ex);
-        providers = await providersTask ?? [];
+        // Only TMDB is awaited here: title, poster and text show right away. The provider checks are slow and
+        // run in the background (LoadAvailabilityAsync) while the visitor reads.
+        var loaded = await TryAsync(ct => Api.GetMediaDetailsAsync(kind, TmdbId, ct), ex => error = ex);
+        if (mine != generation) return;
+        details = loaded;
         if (details?.Kind == MediaKindDto.Tv) selection = new EpisodeSelection(details.Seasons);
+        if (details is null) return;
+
+        sourcesLoading = true;
+        StateHasChanged();
+        _ = LoadAvailabilityAsync(); // not awaited on purpose
+        providers = await providersTask ?? [];
+    }
+
+    private async Task LoadAvailabilityAsync()
+    {
+        var mine = generation;
+        sourcesError = null;
+        sourcesLoading = true;
+        var result = await TryAsync(ct => Api.GetAvailabilityAsync(kind, TmdbId, null, null, allowed, ct), ex => sourcesError = ex);
+        if (mine != generation) return;
+
+        // A full check ("Check sources") that finished meanwhile is more complete and stays on top.
+        if (result is not null) availability = result;
+        sourcesLoading = false;
+        try
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The visitor left the page.
+        }
     }
 
     private string ProviderName(string key) => providers.FirstOrDefault(p => p.Key == key)?.DisplayName ?? key;

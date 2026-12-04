@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.Extensions.Options;
+using Reelay.Web.Options;
 
 namespace Reelay.Web.Auth;
 
@@ -11,15 +13,23 @@ public static class AccountEndpoints
         var group = endpoints.MapGroup("/account");
 
         group.MapGet("/login", (string? returnUrl, HttpContext context) =>
-                TypedResults.Challenge(
-                    new AuthenticationProperties { RedirectUri = LocalUrl(context, returnUrl) },
-                    [OpenIdConnectDefaults.AuthenticationScheme]))
+            {
+                var target = LocalUrl(context, returnUrl);
+                // Auth:Enabled=false (local development): nothing to sign in to.
+                if (!context.RequestServices.GetRequiredService<IOptions<AuthRoleOptions>>().Value.Enabled)
+                    return Results.Redirect(target);
+                return TypedResults.Challenge(
+                    new AuthenticationProperties { RedirectUri = target },
+                    [OpenIdConnectDefaults.AuthenticationScheme]);
+            })
             .AllowAnonymous();
 
         // POST only (a GET could be triggered by any page). Cross-site posts are rejected via Sec-Fetch-Site / Origin.
         group.MapPost("/logout", (HttpContext context) =>
             {
                 if (IsCrossSite(context.Request)) return Results.BadRequest();
+                if (!context.RequestServices.GetRequiredService<IOptions<AuthRoleOptions>>().Value.Enabled)
+                    return Results.Redirect($"{context.Request.PathBase}/");
 
                 return TypedResults.SignOut(
                     new AuthenticationProperties { RedirectUri = $"{context.Request.PathBase}/account/logged-out" },

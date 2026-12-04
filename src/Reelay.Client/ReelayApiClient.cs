@@ -24,8 +24,46 @@ public sealed class ReelayApiClient(HttpClient http)
     public Task<IReadOnlyList<SearchResultDto>> SearchAsync(string query, CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<SearchResultDto>>($"api/search{Query(("query", query))}", ct);
 
+    // ---------- discover ----------
+
+    public Task<IReadOnlyList<SearchResultDto>> GetTrendingAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<SearchResultDto>>("api/discover/trending", ct);
+
+    public Task<IReadOnlyList<SearchResultDto>> GetPopularAsync(MediaKindDto kind, int page = 1, CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<SearchResultDto>>($"api/discover/{KindSegment(kind)}/popular{Query(("page", page.ToString()))}", ct);
+
+    public Task<IReadOnlyList<GenreDto>> GetGenresAsync(MediaKindDto kind, CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<GenreDto>>($"api/discover/{KindSegment(kind)}/genres", ct);
+
+    public Task<IReadOnlyList<SearchResultDto>> GetByGenreAsync(MediaKindDto kind, int genreId, int page = 1, CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<SearchResultDto>>($"api/discover/{KindSegment(kind)}/genres/{genreId}{Query(("page", page.ToString()))}", ct);
+
+    /// <summary>Titles that have ALL the genres (none = any), in the given order (default: most popular first).</summary>
+    public Task<IReadOnlyList<SearchResultDto>> GetFilteredAsync(
+        MediaKindDto kind, IEnumerable<int> genreIds, int page = 1, DiscoverSortDto sort = DiscoverSortDto.PopularityDesc,
+        DateOnly? from = null, DateOnly? to = null, CancellationToken ct = default)
+    {
+        var ids = string.Join(',', genreIds);
+        return GetAsync<IReadOnlyList<SearchResultDto>>(
+            $"api/discover/{KindSegment(kind)}/browse" +
+            Query(("genres", ids.Length > 0 ? ids : null), ("page", page.ToString()), ("sort", sort.ToString()),
+                ("from", from?.ToString("yyyy-MM-dd")), ("to", to?.ToString("yyyy-MM-dd"))), ct);
+    }
+
     public Task<MediaDetailsDto> GetMediaAsync(MediaKindDto kind, int tmdbId, IEnumerable<string>? providers = null, CancellationToken ct = default) =>
         GetAsync<MediaDetailsDto>($"api/media/{KindSegment(kind)}/{tmdbId}{Query(("providers", Csv(providers)))}", ct);
+
+    /// <summary>Details only (no provider checks), so it answers as fast as TMDB does. Pair with <see cref="GetAvailabilityAsync"/>.</summary>
+    public Task<MediaDetailsDto> GetMediaDetailsAsync(MediaKindDto kind, int tmdbId, CancellationToken ct = default) =>
+        GetAsync<MediaDetailsDto>($"api/media/{KindSegment(kind)}/{tmdbId}?sources=false", ct);
+
+    /// <summary>Quick availability per provider; slower than the details.</summary>
+    public Task<IReadOnlyList<SourceAvailabilityDto>> GetAvailabilityAsync(
+        MediaKindDto kind, int tmdbId, int? season = null, int? episode = null,
+        IEnumerable<string>? providers = null, CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<SourceAvailabilityDto>>(
+            $"api/media/{KindSegment(kind)}/{tmdbId}/availability" +
+            Query(("season", season?.ToString()), ("episode", episode?.ToString()), ("providers", Csv(providers))), ct);
 
     /// <summary>Full resolve on the selected providers ("Check sources").</summary>
     public Task<IReadOnlyList<SourceAvailabilityDto>> GetSourcesAsync(

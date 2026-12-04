@@ -28,6 +28,21 @@ public sealed record SearchResultDto(
     string? PosterUrl,
     double? Rating);
 
+public sealed record GenreDto(int Id, string Name);
+
+/// <summary>Sort order of the browse/filter lists (TMDB discover).</summary>
+public enum DiscoverSortDto
+{
+    PopularityDesc,
+    PopularityAsc,
+    ReleaseDateDesc,
+    ReleaseDateAsc,
+    RatingDesc,
+    RatingAsc,
+    TitleAsc,
+    TitleDesc,
+}
+
 public sealed record EpisodeDto(int Season, int Episode, string? Title, DateOnly? AirDate, int? RuntimeMinutes, bool Aired);
 
 public sealed record SeasonDto(int Season, string? Name, int EpisodeCount, IReadOnlyList<EpisodeDto> Episodes);

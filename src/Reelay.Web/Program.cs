@@ -59,6 +59,7 @@ builder.Services.AddReelayClient(o =>
 });
 
 builder.Services.AddScoped<ToastService>();
+builder.Services.AddScoped<RequestDialogService>();
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();

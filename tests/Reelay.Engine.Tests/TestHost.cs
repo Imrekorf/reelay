@@ -212,6 +212,11 @@ public sealed class FakeMetadata : IMetadataService
     public MediaDetailsDto? Details { get; set; }
     public Task<IReadOnlyList<SearchResultDto>> SearchAsync(string query, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<SearchResultDto>>([]);
     public Task<MediaDetailsDto?> GetDetailsAsync(MediaKind kind, int tmdbId, CancellationToken cancellationToken) => Task.FromResult(Details);
+    public Task<IReadOnlyList<SearchResultDto>> GetTrendingAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<SearchResultDto>>([]);
+    public Task<IReadOnlyList<SearchResultDto>> GetPopularAsync(MediaKind kind, int page, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<SearchResultDto>>([]);
+    public Task<IReadOnlyList<GenreDto>> GetGenresAsync(MediaKind kind, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<GenreDto>>([]);
+    public Task<IReadOnlyList<SearchResultDto>> GetByGenresAsync(MediaKind kind, IReadOnlyList<int> genreIds, DiscoverSortDto sort, DateOnly? from, DateOnly? to, int page, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<SearchResultDto>>([]);
+    public Task<IReadOnlyList<SearchResultDto>> GetByGenreAsync(MediaKind kind, int genreId, int page, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<SearchResultDto>>([]);
 }
 
 public sealed class FakeHttp : IProviderHttp

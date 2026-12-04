@@ -1,0 +1,137 @@
+@inherits ReelayComponentBase
+
+<div class="modal-backdrop" @onclick="CloseAsync">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Request @Item.Title" tabindex="-1" @ref="dialog"
+         @onclick:stopPropagation="true" @onkeydown="OnKeyDown">
+        <div class="modal-header">
+            <Poster Url="@Item.PosterUrl" Title="@Item.Title" Size="xs" />
+            <div class="modal-title">
+                <h2>@Item.Title @if (Item.ReleaseDate is not null) { <span class="muted">(@Item.ReleaseDate.Value.Year)</span> }</h2>
+                <span class="chip">@Format.Kind(Item.Kind)</span>
+            </div>
+            <button type="button" class="toast-close" aria-label="Close" @onclick="CloseAsync">✕</button>
+        </div>
+
+        <div class="modal-body">
+            <ErrorAlert Error="error" OnRetry="LoadAsync" />
+
+            @if (details is null && error is null)
+            {
+                <Loading Text="Loading…" />
+            }
+            else if (details is not null)
+            {
+                <div class="modal-fields">
+                    <label class="field">
+                        <span>Provider</span>
+                        <select class="input" @bind="providerKey">
+                            <option value="">Auto-select (default)</option>
+                            @foreach (var p in ProviderChoices)
+                            {
+                                <option value="@p.Key">@p.DisplayName — score @Format.Percent(p.Score)</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span>Minimum quality</span>
+                        <select class="input" @bind="minHeight">
+                            <option value="">Default (from settings)</option>
+                            @foreach (var (height, label) in Format.QualityOptions)
+                            {
+                                <option value="@height">@label</option>
+                            }
+                        </select>
+                    </label>
+                </div>
+
+                @if (details.Kind == MediaKindDto.Tv && selection is not null)
+                {
+                    <p class="muted small">Choose what to download: whole seasons, or open a season for single episodes.</p>
+                    <EpisodePicker Seasons="details.Seasons" Selection="selection" OnChanged="@(() => { })" />
+                }
+            }
+        </div>
+
+        <div class="modal-footer">
+            <span class="muted request-summary">
+                @if (details?.Kind == MediaKindDto.Tv)
+                {
+                    @(selection is null || selection.IsEmpty ? "Select at least one episode." : $"{selection.Count} episode(s) selected.")
+                }
+            </span>
+            <button type="button" class="btn" @onclick="CloseAsync">Cancel</button>
+            <button type="button" class="btn btn-primary" disabled="@(!CanSubmit)" @onclick="SubmitAsync">
+                @(submitting ? "Requesting…" : "Request download")
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SearchResultDto Item { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference dialog;
+    private MediaDetailsDto? details;
+    private IReadOnlyList<ProviderDto> providers = [];
+    private EpisodeSelection? selection;
+    private string providerKey = "";
+    private string minHeight = "";
+    private bool submitting;
+    private Exception? error;
+
+    private bool CanSubmit => details is not null && !submitting &&
+                              (details.Kind == MediaKindDto.Movie || selection is { IsEmpty: false });
+
+    private IEnumerable<ProviderDto> ProviderChoices =>
+        providers.Where(p => p.IsEnabled && (Item.Kind == MediaKindDto.Movie ? p.SupportsMovies : p.SupportsTv))
+            .OrderByDescending(p => p.Score);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Focus the dialog so Escape works right away.
+        if (firstRender) await dialog.FocusAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        // Details only (no provider checks), so the dialog opens fast; seasons/episodes are needed for series.
+        var detailsTask = TryAsync(ct => Api.GetMediaDetailsAsync(Item.Kind, Item.TmdbId, ct), ex => error = ex);
+        var providersTask = TryAsync(Api.GetProvidersAsync, _ => { });
+        await Task.WhenAll(detailsTask, providersTask);
+
+        details = detailsTask.Result;
+        providers = providersTask.Result ?? [];
+        if (details?.Kind == MediaKindDto.Tv) selection = new EpisodeSelection(details.Seasons);
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (!CanSubmit || details is null) return;
+        submitting = true;
+        var request = new CreateRequestDto(
+            details.Kind,
+            details.TmdbId,
+            details.Kind == MediaKindDto.Tv ? selection!.ToRequest() : null,
+            string.IsNullOrEmpty(providerKey) ? null : providerKey,
+            null,
+            int.TryParse(minHeight, out var height) ? height : null);
+
+        var id = await TryAsync(ct => Api.CreateRequestAsync(request, ct));
+        submitting = false;
+        if (id == Guid.Empty) return; // failed: already toasted, the dialog stays open so nothing is lost
+
+        Toasts.Success("Request created", details.Title);
+        await CloseAsync();
+    }
+
+    private Task CloseAsync() => OnClose.InvokeAsync();
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await CloseAsync();
+    }
+}
