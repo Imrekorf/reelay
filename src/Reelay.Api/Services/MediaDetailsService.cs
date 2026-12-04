@@ -10,17 +10,36 @@ public sealed class MediaDetailsService(IMetadataService metadata, ISourceCheckS
     private const string Available = nameof(Availability.Available);
     private const string NotAvailable = nameof(Availability.NotAvailable);
 
-    /// <summary>Quick availability check (TV: S1E1 unless given) merged with cached resolves; null for an unknown title.</summary>
+    /// <summary>
+    /// Details; with <paramref name="includeSources"/> also the quick availability check (TV: S1E1 unless given) merged
+    /// with cached resolves. Without it the answer only waits for TMDB. Null for an unknown title.
+    /// </summary>
     public async Task<MediaDetailsDto?> GetAsync(
-        MediaKind kind, int tmdbId, IReadOnlyList<string>? providers, int? season, int? episode, CancellationToken cancellationToken)
+        MediaKind kind, int tmdbId, IReadOnlyList<string>? providers, int? season, int? episode, bool includeSources,
+        CancellationToken cancellationToken)
     {
         if (await metadata.GetDetailsAsync(kind, tmdbId, cancellationToken) is not { } details)
             return null;
+        if (!includeSources)
+            return details;
 
-        var live = sources.CheckAvailabilityAsync(ToMediaRef(details, kind, season, episode), providers, cancellationToken);
-        var cached = sources.GetCachedAsync(kind, tmdbId, cancellationToken);
-        var merged = MergeSources(await live, await cached, providers);
+        var merged = await MergedAvailabilityAsync(details, kind, providers, season, episode, cancellationToken);
         return details with { Sources = merged, SubtitleLanguages = SubtitleLanguagesOf(merged) };
+    }
+
+    /// <summary>The quick availability check alone (details come from the metadata cache); null for an unknown title.</summary>
+    public async Task<IReadOnlyList<SourceAvailabilityDto>?> GetAvailabilityAsync(
+        MediaKind kind, int tmdbId, IReadOnlyList<string>? providers, int? season, int? episode, CancellationToken cancellationToken) =>
+        await metadata.GetDetailsAsync(kind, tmdbId, cancellationToken) is { } details
+            ? await MergedAvailabilityAsync(details, kind, providers, season, episode, cancellationToken)
+            : null;
+
+    private async Task<IReadOnlyList<SourceAvailabilityDto>> MergedAvailabilityAsync(
+        MediaDetailsDto details, MediaKind kind, IReadOnlyList<string>? providers, int? season, int? episode, CancellationToken cancellationToken)
+    {
+        var live = sources.CheckAvailabilityAsync(ToMediaRef(details, kind, season, episode), providers, cancellationToken);
+        var cached = sources.GetCachedAsync(kind, details.TmdbId, cancellationToken);
+        return MergeSources(await live, await cached, providers);
     }
 
     /// <summary>Full resolve on the selected providers; null for an unknown title.</summary>

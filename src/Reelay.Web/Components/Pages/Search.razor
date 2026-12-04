@@ -37,27 +37,7 @@ else if (results is not null)
         <div class="result-grid">
             @foreach (var r in results)
             {
-                <a class="result-card" href="@MediaLink(r)" @key="(r.Kind, r.TmdbId)">
-                    <Poster Url="@r.PosterUrl" Title="@r.Title" Size="md" />
-                    <div class="result-body">
-                        <div class="result-title">@r.Title</div>
-                        <div class="result-meta">
-                            <span class="chip">@Format.Kind(r.Kind)</span>
-                            @if (r.ReleaseDate is not null)
-                            {
-                                <span>@r.ReleaseDate.Value.Year</span>
-                            }
-                            @if (r.Rating is > 0)
-                            {
-                                <span class="rating">★ @r.Rating.Value.ToString("0.0")</span>
-                            }
-                        </div>
-                        @if (!string.IsNullOrEmpty(r.Overview))
-                        {
-                            <p class="result-overview">@r.Overview</p>
-                        }
-                    </div>
-                </a>
+                <MediaCard @key="(r.Kind, r.TmdbId)" Item="r" Href="@MediaLink(r)" ShowOverview="true" />
             }
         </div>
     }

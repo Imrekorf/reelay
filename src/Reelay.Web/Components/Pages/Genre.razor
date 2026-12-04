@@ -1,0 +1,118 @@
+@page "/browse/{KindSegment}/genre/{GenreId:int}"
+@inherits ReelayComponentBase
+
+<PageTitle>@PageTitle(heading)</PageTitle>
+
+<p><a href="" class="back">‹ Discover</a></p>
+
+<div class="page-header">
+    <h1>@heading</h1>
+</div>
+
+<ErrorAlert Error="error" OnRetry="ReloadAsync" />
+
+@if (!kindValid)
+{
+    <EmptyState Title="Unknown kind">
+        <p>Browse movies or series from the home page.</p>
+        <a class="btn" href="">Discover</a>
+    </EmptyState>
+}
+else if (items is null)
+{
+    <Loading />
+}
+else if (items.Count == 0)
+{
+    <EmptyState Title="Nothing found">
+        <p>TMDB has no titles for this genre.</p>
+    </EmptyState>
+}
+else
+{
+    <div class="result-grid">
+        @foreach (var r in items)
+        {
+            <MediaCard @key="(r.Kind, r.TmdbId)" Item="r" ShowOverview="true" />
+        }
+    </div>
+
+    @if (loadingMore)
+    {
+        <Loading Text="Loading more…" />
+    }
+
+    @if (hasMore)
+    {
+        <InfiniteScroll OnLoadMore="LoadMoreAsync" Version="items.Count" />
+    }
+}
+
+@code {
+    [Parameter] public string KindSegment { get; set; } = "";
+    [Parameter] public int GenreId { get; set; }
+
+    private const int PageSize = 20; // TMDB's page size
+
+    private MediaKindDto kind;
+    private bool kindValid;
+    private string heading = "Genre";
+    private List<SearchResultDto>? items;
+    private int page;
+    private bool hasMore;
+    private bool loadingMore;
+    private Exception? error;
+    private string? loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{KindSegment}/{GenreId}";
+        if (key == loaded) return;
+        loaded = key;
+
+        kindValid = Format.TryParseKind(KindSegment, out kind);
+        items = null;
+        if (!kindValid) return;
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        error = null;
+        page = 0;
+        items = null;
+
+        var genres = TryAsync(ct => Api.GetGenresAsync(kind, ct), ex => error = ex);
+        var first = TryAsync(ct => Api.GetByGenreAsync(kind, GenreId, 1, ct), ex => error = ex);
+        await Task.WhenAll(genres, first);
+
+        var name = genres.Result?.FirstOrDefault(g => g.Id == GenreId)?.Name;
+        heading = $"{(name ?? "Genre")} {(kind == MediaKindDto.Movie ? "movies" : "series")}";
+
+        items = first.Result?.ToList() ?? [];
+        page = 1;
+        hasMore = items.Count >= PageSize;
+    }
+
+    private async Task LoadMoreAsync()
+    {
+        if (loadingMore || !hasMore) return;
+        loadingMore = true;
+        StateHasChanged();
+        var next = await TryAsync(ct => Api.GetByGenreAsync(kind, GenreId, page + 1, ct));
+        loadingMore = false;
+        if (next is null)
+        {
+            // Failed (already toasted): stop auto-loading instead of retrying in a loop on every scroll.
+            hasMore = false;
+            return;
+        }
+
+        page++;
+        // TMDB can repeat a title across pages while popularity shifts.
+        items ??= [];
+        var seen = items.Select(i => i.TmdbId).ToHashSet();
+        items.AddRange(next.Where(r => seen.Add(r.TmdbId)));
+        hasMore = next.Count >= PageSize;
+    }
+}

@@ -178,6 +178,24 @@ public interface IMetadataService
 
     /// <summary>Details incl. all seasons/episodes; Sources/SubtitleLanguages left empty. Null when unknown.</summary>
     Task<MediaDetailsDto?> GetDetailsAsync(MediaKind kind, int tmdbId, CancellationToken cancellationToken);
+
+    /// <summary>Trending movies and TV of the week (cached briefly).</summary>
+    Task<IReadOnlyList<SearchResultDto>> GetTrendingAsync(CancellationToken cancellationToken);
+
+    /// <summary>Popular titles of one kind; <paramref name="page"/> starts at 1.</summary>
+    Task<IReadOnlyList<SearchResultDto>> GetPopularAsync(MediaKind kind, int page, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<GenreDto>> GetGenresAsync(MediaKind kind, CancellationToken cancellationToken);
+
+    /// <summary>Titles of a genre, most popular first; <paramref name="page"/> starts at 1.</summary>
+    Task<IReadOnlyList<SearchResultDto>> GetByGenreAsync(MediaKind kind, int genreId, int page, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Titles that have ALL the genres (none = any), in the given order, optionally released between
+    /// <paramref name="from"/> and <paramref name="to"/> (inclusive). No filters and popularity descending = the popular list.
+    /// </summary>
+    Task<IReadOnlyList<SearchResultDto>> GetByGenresAsync(
+        MediaKind kind, IReadOnlyList<int> genreIds, DiscoverSortDto sort, DateOnly? from, DateOnly? to, int page, CancellationToken cancellationToken);
 }
 
 public sealed record ImportItem(

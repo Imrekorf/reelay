@@ -1,0 +1,363 @@
+@page "/filter"
+@inherits ReelayComponentBase
+
+<PageTitle>@PageTitle("Advanced filtering")</PageTitle>
+
+<div class="page-header">
+    <h1>Advanced filtering</h1>
+</div>
+
+<ErrorAlert Error="error" OnRetry="ReloadAsync" />
+
+<section class="panel filter-panel">
+    <div class="filter-row">
+        <span class="filter-label">Type</span>
+        <div class="segmented" role="tablist">
+            @foreach (var (label, value) in KindOptions)
+            {
+                <button class="@(kindFilter == value ? "on" : "")" role="tab" aria-selected="@(kindFilter == value)"
+                        @onclick="() => SetKind(value)">@label</button>
+            }
+        </div>
+    </div>
+
+    <div class="filter-row">
+        <span class="filter-label">Sort by</span>
+        <div class="sort-control">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path d="M3 6h13M3 12h9M3 18h5M18 8v10m0 0l-3-3m3 3l3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <select class="input" aria-label="Sort by" value="@sort" @onchange="OnSortChanged">
+                @foreach (var (label, value) in SortOptions)
+                {
+                    <option value="@value" selected="@(value == sort)">@label</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    <div class="filter-row">
+        <span class="filter-label">Release date</span>
+        <div class="date-range">
+            <label class="date-field">
+                <span>From</span>
+                <input type="date" class="input" max="@(toDate?.ToString("yyyy-MM-dd"))"
+                       value="@fromDate?.ToString("yyyy-MM-dd")" @onchange="e => OnDateChanged(e, isFrom: true)" />
+            </label>
+            <label class="date-field">
+                <span>To</span>
+                <input type="date" class="input" min="@(fromDate?.ToString("yyyy-MM-dd"))"
+                       value="@toDate?.ToString("yyyy-MM-dd")" @onchange="e => OnDateChanged(e, isFrom: false)" />
+            </label>
+            @if (fromDate is not null || toDate is not null)
+            {
+                <button type="button" class="btn btn-sm date-clear" @onclick="ClearDates">Clear</button>
+            }
+        </div>
+    </div>
+
+    <div class="filter-row filter-genres">
+        <span class="filter-label">Genres</span>
+        @if (genresLoaded)
+        {
+            <div class="filter-chips">
+                @foreach (var name in AvailableGenres)
+                {
+                    var on = selected.Contains(name, StringComparer.OrdinalIgnoreCase);
+                    <button type="button" class="filter-chip @(on ? "on" : "")" aria-pressed="@on" @onclick="() => ToggleGenre(name)">@name</button>
+                }
+            </div>
+            @if (selected.Count > 0)
+            {
+                <button type="button" class="btn btn-sm" @onclick="ClearGenres">Clear</button>
+            }
+        }
+        else
+        {
+            <Loading />
+        }
+    </div>
+
+    <p class="muted filter-hint">@Summary</p>
+</section>
+
+@if (loading)
+{
+    <Loading />
+}
+else if (items.Count == 0)
+{
+    <EmptyState Title="Nothing found">
+        <p>No titles match all the selected genres. Try removing one.</p>
+    </EmptyState>
+}
+else
+{
+    <div class="result-grid">
+        @foreach (var r in items)
+        {
+            <MediaCard @key="(r.Kind, r.TmdbId)" Item="r" ShowOverview="true" />
+        }
+    </div>
+
+    @if (loadingMore)
+    {
+        <Loading Text="Loading more…" />
+    }
+
+    @if (hasMore)
+    {
+        <InfiniteScroll OnLoadMore="LoadMoreAsync" Version="items.Count" />
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "kind")] public string? KindQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "genres")] public string? GenresQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "sort")] public string? SortQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "from")] public string? FromQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public string? ToQuery { get; set; }
+
+    private enum KindFilter { All, Movie, Tv }
+
+    private static readonly (string Label, DiscoverSortDto Value)[] SortOptions =
+    [
+        ("Popularity Descending", DiscoverSortDto.PopularityDesc),
+        ("Popularity Ascending", DiscoverSortDto.PopularityAsc),
+        ("Release Date Descending", DiscoverSortDto.ReleaseDateDesc),
+        ("Release Date Ascending", DiscoverSortDto.ReleaseDateAsc),
+        ("TMDB Rating Descending", DiscoverSortDto.RatingDesc),
+        ("TMDB Rating Ascending", DiscoverSortDto.RatingAsc),
+        ("Title (A-Z) Ascending", DiscoverSortDto.TitleAsc),
+        ("Title (Z-A) Descending", DiscoverSortDto.TitleDesc),
+    ];
+
+    private const int PageSize = 20; // TMDB's page size
+
+    private static readonly (string Label, KindFilter Value)[] KindOptions =
+        [("All", KindFilter.All), ("Movies", KindFilter.Movie), ("Series", KindFilter.Tv)];
+
+    private IReadOnlyList<GenreDto> movieGenres = [];
+    private IReadOnlyList<GenreDto> tvGenres = [];
+    private bool genresLoaded;
+
+    private KindFilter kindFilter;
+    private List<string> selected = [];
+    private DiscoverSortDto sort;
+    private DateOnly? fromDate;
+    private DateOnly? toDate;
+
+    private readonly List<SearchResultDto> items = [];
+    private int page;
+    private bool loading = true;
+    private bool loadingMore;
+    private bool hasMore;
+    private int generation; // a newer filter makes in-flight answers of an older one obsolete
+    private string? applied;
+    private Exception? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var movies = TryAsync(ct => Api.GetGenresAsync(MediaKindDto.Movie, ct), ex => error = ex);
+        var series = TryAsync(ct => Api.GetGenresAsync(MediaKindDto.Tv, ct), ex => error = ex);
+        await Task.WhenAll(movies, series);
+        movieGenres = movies.Result ?? [];
+        tvGenres = series.Result ?? [];
+        genresLoaded = true;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        kindFilter = Enum.TryParse<KindFilter>(KindQuery == "series" ? "Tv" : KindQuery, ignoreCase: true, out var k) ? k : KindFilter.All;
+        // Unknown names (a stale link, or a genre the chosen type doesn't have) are dropped.
+        var available = AvailableGenres;
+        selected = Format.SplitCsv(GenresQuery)
+            .Select(n => available.FirstOrDefault(a => a.Equals(n, StringComparison.OrdinalIgnoreCase)))
+            .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        sort = Enum.TryParse<DiscoverSortDto>(SortQuery, ignoreCase: true, out var s) && Enum.IsDefined(s) ? s : DiscoverSortDto.PopularityDesc;
+
+        fromDate = ParseDate(FromQuery);
+        toDate = ParseDate(ToQuery);
+        // A hand-edited link with the dates the wrong way round would only produce an error; use them as a range.
+        if (fromDate > toDate) (fromDate, toDate) = (toDate, fromDate);
+
+        var key = $"{kindFilter}|{string.Join(',', selected)}|{sort}|{fromDate}|{toDate}";
+        if (key == applied) return;
+        applied = key;
+        await ReloadAsync();
+    }
+
+    /// <summary>Genre names for the chosen type; "All" offers every name either type knows.</summary>
+    private IReadOnlyList<string> AvailableGenres => kindFilter switch
+    {
+        KindFilter.Movie => Names(movieGenres),
+        KindFilter.Tv => Names(tvGenres),
+        _ => Names(movieGenres.Concat(tvGenres)),
+    };
+
+    private static IReadOnlyList<string> Names(IEnumerable<GenreDto> genres) =>
+        genres.Select(g => g.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+
+    private string Summary
+    {
+        get
+        {
+            var what = kindFilter switch { KindFilter.Movie => "movies", KindFilter.Tv => "series", _ => "movies and series" };
+            var order = SortOptions.First(o => o.Value == sort).Label;
+            var released = (fromDate, toDate) switch
+            {
+                (null, null) => "",
+                ({ } f, null) => $", released from {f:yyyy-MM-dd}",
+                (null, { } t) => $", released up to {t:yyyy-MM-dd}",
+                ({ } f, { } t) => $", released {f:yyyy-MM-dd} to {t:yyyy-MM-dd}",
+            };
+            return selected.Count == 0
+                ? $"All {what}{released}, sorted by {order}. Pick genres to narrow it down."
+                : $"{char.ToUpperInvariant(what[0])}{what[1..]} that are {string.Join(" + ", selected)}{released}, sorted by {order}.";
+        }
+    }
+
+    // ---------- filter changes (kept in the URL: shareable, survives navigation) ----------
+
+    private void SetKind(KindFilter value) => Navigate(value, selected, sort, fromDate, toDate);
+
+    private void ToggleGenre(string name)
+    {
+        var next = selected.Any(s => s.Equals(name, StringComparison.OrdinalIgnoreCase))
+            ? selected.Where(s => !s.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList()
+            : [.. selected, name];
+        Navigate(kindFilter, next, sort, fromDate, toDate);
+    }
+
+    private void ClearGenres() => Navigate(kindFilter, [], sort, fromDate, toDate);
+
+    private void OnSortChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<DiscoverSortDto>(e.Value?.ToString(), out var value))
+            Navigate(kindFilter, selected, value, fromDate, toDate);
+    }
+
+    // The browser fires this with a complete date, or with "" when the field is cleared.
+    private void OnDateChanged(ChangeEventArgs e, bool isFrom)
+    {
+        var value = ParseDate(e.Value?.ToString());
+        var (from, to) = isFrom ? (value, toDate) : (fromDate, value);
+        // Picking a start after the end (or the reverse) moves the other bound along instead of failing.
+        if (from > to) { if (isFrom) to = from; else from = to; }
+        Navigate(kindFilter, selected, sort, from, to);
+    }
+
+    private void ClearDates() => Navigate(kindFilter, selected, sort, null, null);
+
+    private static DateOnly? ParseDate(string? text) =>
+        DateOnly.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var date) ? date : null;
+
+    private void Navigate(KindFilter kind, IReadOnlyList<string> genres, DiscoverSortDto order, DateOnly? from, DateOnly? to)
+    {
+        var parts = new List<string>();
+        if (kind != KindFilter.All) parts.Add($"kind={(kind == KindFilter.Tv ? "series" : "movie")}");
+        if (genres.Count > 0) parts.Add($"genres={Uri.EscapeDataString(Format.Csv(genres))}");
+        if (order != DiscoverSortDto.PopularityDesc) parts.Add($"sort={order}");
+        if (from is not null) parts.Add($"from={from:yyyy-MM-dd}");
+        if (to is not null) parts.Add($"to={to:yyyy-MM-dd}");
+        Nav.NavigateTo("filter" + (parts.Count > 0 ? "?" + string.Join('&', parts) : ""), replace: true);
+    }
+
+    // ---------- results ----------
+
+    private async Task ReloadAsync()
+    {
+        var mine = ++generation;
+        error = null;
+        loading = true;
+        loadingMore = false;
+        hasMore = false;
+        items.Clear();
+        page = 0;
+
+        var batch = await FetchPageAsync(1);
+        if (mine != generation) return; // the filter changed meanwhile
+
+        items.AddRange(batch.Items);
+        hasMore = batch.HasMore;
+        page = 1;
+        loading = false;
+    }
+
+    private async Task LoadMoreAsync()
+    {
+        if (loading || loadingMore || !hasMore) return;
+        var mine = generation;
+        loadingMore = true;
+        StateHasChanged();
+
+        var batch = await FetchPageAsync(page + 1);
+        if (mine != generation) return;
+
+        loadingMore = false;
+        page++;
+        // TMDB can repeat a title across pages while popularity shifts.
+        var seen = items.Select(i => (i.Kind, i.TmdbId)).ToHashSet();
+        items.AddRange(batch.Items.Where(r => seen.Add((r.Kind, r.TmdbId))));
+        // A failed batch stops auto-loading (it was reported already) instead of retrying on every scroll.
+        hasMore = batch.HasMore;
+    }
+
+    /// <summary>One page per selected type, interleaved so "All" mixes movies and series.</summary>
+    private async Task<(List<SearchResultDto> Items, bool HasMore)> FetchPageAsync(int pageNumber)
+    {
+        var kinds = kindFilter switch
+        {
+            KindFilter.Movie => new[] { MediaKindDto.Movie },
+            KindFilter.Tv => new[] { MediaKindDto.Tv },
+            _ => new[] { MediaKindDto.Movie, MediaKindDto.Tv },
+        };
+
+        var calls = kinds.Select(async kind =>
+        {
+            // A type that lacks one of the genres (e.g. TV has no plain "Action") can't have titles with all of them.
+            if (GenreIds(kind) is not { } ids) return (IReadOnlyList<SearchResultDto>)[];
+            return await TryAsync(ct => Api.GetFilteredAsync(kind, ids, pageNumber, sort, fromDate, toDate, ct), ex => error ??= ex) ?? [];
+        }).ToList();
+        var lists = await Task.WhenAll(calls);
+
+        // Popularity isn't in the data, so movies and series alternate; any other order can be applied to the merged page.
+        var merged = new List<SearchResultDto>();
+        for (var i = 0; i < lists.Max(l => l.Count); i++)
+            foreach (var list in lists)
+                if (i < list.Count) merged.Add(list[i]);
+
+        return (lists.Length > 1 ? OrderMerged(merged) : merged, lists.Any(l => l.Count >= PageSize));
+    }
+
+    /// <summary>
+    /// "All" asks movies and series separately, each already sorted by TMDB; this interleaves the two pages by the
+    /// chosen key (titles without a date/rating last). Across pages it is approximate, within a page exact.
+    /// </summary>
+    private List<SearchResultDto> OrderMerged(List<SearchResultDto> merged) => sort switch
+    {
+        DiscoverSortDto.ReleaseDateDesc => [.. merged.OrderBy(r => r.ReleaseDate is null).ThenByDescending(r => r.ReleaseDate)],
+        DiscoverSortDto.ReleaseDateAsc => [.. merged.OrderBy(r => r.ReleaseDate is null).ThenBy(r => r.ReleaseDate)],
+        DiscoverSortDto.RatingDesc => [.. merged.OrderBy(r => r.Rating is null).ThenByDescending(r => r.Rating)],
+        DiscoverSortDto.RatingAsc => [.. merged.OrderBy(r => r.Rating is null).ThenBy(r => r.Rating)],
+        DiscoverSortDto.TitleAsc => [.. merged.OrderBy(r => r.Title, StringComparer.CurrentCultureIgnoreCase)],
+        DiscoverSortDto.TitleDesc => [.. merged.OrderByDescending(r => r.Title, StringComparer.CurrentCultureIgnoreCase)],
+        _ => merged,
+    };
+
+    /// <summary>TMDB genre ids of the selected names for a type; null when the type lacks one of them.</summary>
+    private List<int>? GenreIds(MediaKindDto kind)
+    {
+        var genres = kind == MediaKindDto.Movie ? movieGenres : tvGenres;
+        var ids = new List<int>();
+        foreach (var name in selected)
+        {
+            var genre = genres.FirstOrDefault(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (genre is null) return null;
+            ids.Add(genre.Id);
+        }
+        return ids;
+    }
+}

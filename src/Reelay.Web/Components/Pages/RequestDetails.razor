@@ -3,7 +3,7 @@
 
 <PageTitle>@PageTitle(request?.Summary.Title ?? "Request")</PageTitle>
 
-<p><a href="" class="back">‹ All requests</a></p>
+<p><a href="requests" class="back">‹ All requests</a></p>
 
 <ErrorAlert Error="error" OnRetry="LoadAsync" />
 
@@ -122,6 +122,6 @@ else
 
     private async Task DeleteAsync()
     {
-        if (await TryAsync(ct => Api.DeleteRequestAsync(Id, ct), "Request deleted")) Nav.NavigateTo("");
+        if (await TryAsync(ct => Api.DeleteRequestAsync(Id, ct), "Request deleted")) Nav.NavigateTo("requests");
     }
 }

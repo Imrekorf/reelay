@@ -1,0 +1,16 @@
+@implements IDisposable
+@inject RequestDialogService Dialog
+
+@if (Dialog.Current is { } item)
+{
+    @* The item as key: opening another title starts a fresh dialog instead of reusing the old one's state. *@
+    <RequestDialog @key="(item.Kind, item.TmdbId)" Item="item" OnClose="Dialog.Close" />
+}
+
+@code {
+    protected override void OnInitialized() => Dialog.Changed += OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Dialog.Changed -= OnChanged;
+}

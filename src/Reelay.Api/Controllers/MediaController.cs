@@ -18,9 +18,24 @@ public sealed class MediaController(MediaDetailsService media) : ReelayControlle
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<MediaDetailsDto>> Get(
         string kind, int tmdbId, [FromQuery] string? providers, [FromQuery] int? season, [FromQuery] int? episode,
+        CancellationToken cancellationToken, [FromQuery] bool sources = true) =>
+        TryParseKind(kind, out var mediaKind)
+            ? OkOrNotFound(await media.GetAsync(mediaKind, tmdbId, ParseProviders(providers), season, episode, sources, cancellationToken))
+            : UnknownKind(kind);
+
+    /// <summary>
+    /// Quick availability per provider (cached resolves merged in). Slower than the details, so a UI can show
+    /// <c>GET …?sources=false</c> first and ask for this afterwards.
+    /// </summary>
+    [HttpGet("availability")]
+    [ProducesResponseType<IReadOnlyList<SourceAvailabilityDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyList<SourceAvailabilityDto>>> Availability(
+        string kind, int tmdbId, [FromQuery] string? providers, [FromQuery] int? season, [FromQuery] int? episode,
         CancellationToken cancellationToken) =>
         TryParseKind(kind, out var mediaKind)
-            ? OkOrNotFound(await media.GetAsync(mediaKind, tmdbId, ParseProviders(providers), season, episode, cancellationToken))
+            ? OkOrNotFound(await media.GetAvailabilityAsync(mediaKind, tmdbId, ParseProviders(providers), season, episode, cancellationToken))
             : UnknownKind(kind);
 
     /// <summary>Full resolve on the selected providers ("Check sources"); results are cached.</summary>

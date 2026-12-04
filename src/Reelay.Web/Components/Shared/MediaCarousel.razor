@@ -1,0 +1,62 @@
+<section class="carousel">
+    <div class="carousel-head">
+        <h2>@Title</h2>
+        @if (Items is { Count: > 0 } || Genres is { Count: > 0 })
+        {
+            <div class="carousel-nav">
+                <button type="button" class="btn btn-sm" aria-label="Scroll left"
+                        onclick="this.closest('.carousel').querySelector('.carousel-track').scrollBy({left: -window.innerWidth * 0.7, behavior: 'smooth'})">‹</button>
+                <button type="button" class="btn btn-sm" aria-label="Scroll right"
+                        onclick="this.closest('.carousel').querySelector('.carousel-track').scrollBy({left: window.innerWidth * 0.7, behavior: 'smooth'})">›</button>
+            </div>
+        }
+    </div>
+
+    @if (Items is null && Genres is null)
+    {
+        <Loading />
+    }
+    else if (Items is { Count: 0 } || Genres is { Count: 0 })
+    {
+        <p class="muted">Nothing to show.</p>
+    }
+    else
+    {
+        <div class="carousel-track">
+            @if (Items is not null)
+            {
+                @foreach (var r in Items)
+                {
+                    <MediaCard @key="(r.Kind, r.TmdbId)" Item="r" Class="carousel-card" />
+                }
+            }
+            @if (Genres is not null)
+            {
+                @foreach (var (g, position) in Genres.Select((g, i) => (g, i)))
+                {
+                    <a class="genre-tile" style="--hue: @Hue(position)" href="browse/@Format.KindSegment(GenreKind)/genre/@g.Id" @key="g.Id">@g.Name</a>
+                }
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    /// <summary>Titles to show; null while loading.</summary>
+    [Parameter] public IReadOnlyList<SearchResultDto>? Items { get; set; }
+
+    /// <summary>Genre tiles instead of posters; null while loading (when <see cref="Items"/> is not used).</summary>
+    [Parameter] public IReadOnlyList<GenreDto>? Genres { get; set; }
+
+    /// <summary>Kind the genre tiles lead to.</summary>
+    [Parameter] public MediaKindDto GenreKind { get; set; }
+
+    // Random starting colour per carousel (fixed for its lifetime, so re-renders don't recolour the tiles). Each tile
+    // steps the golden angle around the colour wheel, so neighbouring tiles always differ clearly.
+    private const double GoldenAngle = 137.508;
+    private readonly int startHue = Random.Shared.Next(360);
+
+    private int Hue(int position) => (int)((startHue + position * GoldenAngle) % 360);
+}

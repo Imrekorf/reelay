@@ -1,10 +1,13 @@
-@if (!string.IsNullOrEmpty(Url))
+@if (string.IsNullOrEmpty(Tag))
 {
-    <img class="poster poster-@Size" src="@Url" alt="@Title" loading="lazy" />
+    @Image
 }
 else
 {
-    <div class="poster poster-@Size poster-placeholder" aria-label="@Title"><span>@Initials</span></div>
+    <div class="poster-tagged">
+        @Image
+        <span class="kind-tag kind-@Tag.ToLowerInvariant()">@Tag</span>
+    </div>
 }
 
 @code {
@@ -12,6 +15,19 @@ else
     [Parameter] public string Title { get; set; } = "";
     /// <summary>xs, sm, md, lg</summary>
     [Parameter] public string Size { get; set; } = "md";
+    /// <summary>Optional label in the top-right corner of the image (e.g. Movie / TV).</summary>
+    [Parameter] public string? Tag { get; set; }
 
     private string Initials => string.Concat(Title.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0])));
+
+    private RenderFragment Image => @<text>
+        @if (!string.IsNullOrEmpty(Url))
+        {
+            <img class="poster poster-@Size" src="@Url" alt="@Title" loading="lazy" />
+        }
+        else
+        {
+            <div class="poster poster-@Size poster-placeholder" aria-label="@Title"><span>@Initials</span></div>
+        }
+    </text>;
 }

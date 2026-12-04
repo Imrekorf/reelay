@@ -9,8 +9,8 @@
         </a>
         <NavSearch />
         <nav class="nav-links">
-            <NavLink href="" Match="NavLinkMatch.All">Requests</NavLink>
-            <NavLink href="search">Search</NavLink>
+            <NavLink href="" Match="NavLinkMatch.All">Discover</NavLink>
+            <NavLink href="requests">Requests</NavLink>
             <AuthorizeView Policy="@Policies.Admin">
                 <NavLink href="settings">Settings</NavLink>
             </AuthorizeView>
@@ -23,6 +23,7 @@
     </main>
 </div>
 
+<RequestDialogHost />
 <ToastHost />
 
 <div id="blazor-error-ui" data-nosnippet>

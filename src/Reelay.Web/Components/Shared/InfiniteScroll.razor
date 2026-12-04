@@ -1,0 +1,77 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* Render it only while there is more to load; it asks for the next batch shortly before it scrolls into view. *@
+<div @ref="sentinel" class="infinite-sentinel" aria-hidden="true"></div>
+
+@code {
+    /// <summary>Loads the next batch. Not called again until it has finished.</summary>
+    [Parameter, EditorRequired] public EventCallback OnLoadMore { get; set; }
+
+    /// <summary>Change this after each batch (e.g. the item count) so a sentinel that is still in view triggers again.</summary>
+    [Parameter] public int Version { get; set; }
+
+    private ElementReference sentinel;
+    private IJSObjectReference? module;
+    private IJSObjectReference? observer;
+    private DotNetObjectReference<InfiniteScroll>? self;
+    private int observedVersion;
+    private bool loading;
+    private bool disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                self = DotNetObjectReference.Create(this);
+                module = await JS.InvokeAsync<IJSObjectReference>("import", "./infinite-scroll.js");
+                observer = await module.InvokeAsync<IJSObjectReference>("observe", sentinel, self);
+                observedVersion = Version;
+            }
+            else if (observer is not null && observedVersion != Version)
+            {
+                observedVersion = Version;
+                await observer.InvokeVoidAsync("recheck");
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is gone; nothing to observe any more.
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnVisible()
+    {
+        if (loading || disposed) return;
+        loading = true;
+        try
+        {
+            await OnLoadMore.InvokeAsync();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        try
+        {
+            if (observer is not null)
+            {
+                await observer.InvokeVoidAsync("dispose");
+                await observer.DisposeAsync();
+            }
+            if (module is not null) await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        self?.Dispose();
+    }
+}
