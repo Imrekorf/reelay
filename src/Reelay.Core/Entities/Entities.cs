@@ -258,5 +258,8 @@ public class InstalledExtension
     /// <summary>Provider keys the index declares; the extension host may only register these for this extension.</summary>
     public List<string> ProviderKeys { get; set; } = [];
 
+    /// <summary>The update service installs new versions that add no hosts; others wait for the admin.</summary>
+    public bool AutoUpdate { get; set; } = true;
+
     public DateTimeOffset InstalledAt { get; set; } = DateTimeOffset.UtcNow;
 }

@@ -21,6 +21,8 @@ public sealed class ExtensionsOptions
     /// <summary>Use the extension host's sideloaded (unsigned) plugins from its plugin directory.</summary>
     public bool AllowSideloading { get; set; }
 
+    /// <summary>How often the repositories are refreshed and auto-updates installed. 0 = never.</summary>
+    public double UpdateCheckHours { get; set; } = 6;
 
     internal bool IsEnabled => !string.IsNullOrWhiteSpace(HostSocket);
 }

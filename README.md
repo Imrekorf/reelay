@@ -74,6 +74,8 @@ run in the `reelay-extension-host` sandbox container (see [docs/extensions.md](d
 starts without repositories: add one by URL, for example `https://github.com/Imrekorf/reelay-extensions`
 (vixsrc, vidrock, moviesapi, vidlink, vidnest), with a GitHub token if it is private. Provider settings, scores
 and history are kept per provider key, so an extension that brings a key Reelay knew picks them up again.
+Every 6 hours (`Extensions:UpdateCheckHours`) Reelay refreshes the repositories and installs new versions of
+extensions with auto-update on; a version that may reach new hosts waits until you update it yourself.
 
 Providers resolve streams through plain HTTP/JSON (no browser) and fall back to curl-impersonate when a site
 serves a bot challenge. Each provider can be enabled, disabled and configured on the settings page. Providers

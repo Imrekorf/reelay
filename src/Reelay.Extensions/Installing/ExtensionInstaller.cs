@@ -72,6 +72,16 @@ public sealed class ExtensionInstaller(
         }
     }
 
+    /// <returns>False when the extension is not installed.</returns>
+    public async Task<bool> SetAutoUpdateAsync(string id, bool enabled, CancellationToken cancellationToken)
+    {
+        if (await db.InstalledExtensions.FindAsync([id], cancellationToken).ConfigureAwait(false) is not { } installed)
+            return false;
+        installed.AutoUpdate = enabled;
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
     private bool IsIntact(InstalledExtension installed)
     {
         var folder = folders.Of(installed.Id, installed.Version);

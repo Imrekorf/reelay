@@ -26,6 +26,11 @@
                                 {
                                     <div class="small"><span class="badge badge-info">@update.Version available</span></div>
                                 }
+                                <label class="check small" title="Install new versions automatically; versions that reach new hosts still wait for you">
+                                    <input type="checkbox" checked="@e.AutoUpdate" disabled="@(busy is not null)"
+                                           @onchange="change => SetAutoUpdateAsync(e, change.Value is true)" />
+                                    Auto-update
+                                </label>
                             </td>
                             <td>
                                 <HostList Hosts="update?.Hosts ?? e.Hosts" Highlight="update?.NewHosts ?? []" />
@@ -90,6 +95,10 @@
 
     private Task ReinstallAsync(InstalledExtensionDto installed) =>
         RunAsync(installed, ct => Api.InstallExtensionAsync(installed.Id, ct), $"{installed.Name} reinstalled");
+
+    private Task SetAutoUpdateAsync(InstalledExtensionDto installed, bool enabled) =>
+        RunAsync(installed, ct => Api.SetExtensionAutoUpdateAsync(installed.Id, enabled, ct),
+            $"Auto-update {(enabled ? "on" : "off")} for {installed.Name}");
 
     private Task UninstallAsync(InstalledExtensionDto installed) =>
         RunAsync(installed, ct => Api.UninstallExtensionAsync(installed.Id, ct), $"{installed.Name} uninstalled");

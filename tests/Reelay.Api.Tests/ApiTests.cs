@@ -197,6 +197,7 @@ public sealed class ApiTests : IClassFixture<ApiFactory>
             await StatusOf(api.RemoveExtensionRepositoryAsync(repository)),
             await StatusOf(api.InstallExtensionAsync("nope")),
             await StatusOf(api.UpdateExtensionAsync("nope")),
+            await StatusOf(api.SetExtensionAutoUpdateAsync("nope", false)),
             await StatusOf(api.UninstallExtensionAsync("nope")),
         };
 

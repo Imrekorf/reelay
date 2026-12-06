@@ -69,7 +69,8 @@ public sealed class ExtensionCatalog(ReelayDbContext db, IExtensionHostSync host
             installed.InstalledAt,
             latest,
             host.IsConfigured && error is null,
-            error);
+            error,
+            installed.AutoUpdate);
     }
 
     private static bool IsNewer(string version, string than) =>

@@ -269,7 +269,10 @@ public sealed record InstalledExtensionDto(
     DateTimeOffset InstalledAt,
     string? LatestVersion,
     bool IsLoaded,
-    string? Error);
+    string? Error,
+    bool AutoUpdate);
+
+public sealed record SetAutoUpdateDto(bool Enabled);
 
 // ---------- settings / api keys ----------
 
