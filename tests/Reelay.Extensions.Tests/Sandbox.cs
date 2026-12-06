@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Reelay.ExtensionHost;
 using Reelay.Extensions.Protocol;
 using Reelay.Providers.Abstractions;
+using Reelay.Providers.Http;
 
 namespace Reelay.Extensions.Tests;
 
@@ -32,7 +33,10 @@ internal sealed class Sandbox : IAsyncDisposable
     public Protocol.ExtensionHost.ExtensionHostClient Client { get; }
     public Gateway.GatewayClient Gateway { get; }
 
-    public static async Task<Sandbox> StartAsync(params IMediaProvider[] providers)
+    public static Task<Sandbox> StartAsync(params IMediaProvider[] providers) => StartAsync(null, providers);
+
+    /// <param name="extensionsDirectory">The host's ExtensionHost:ExtensionsDirectory (installed extensions).</param>
+    public static async Task<Sandbox> StartAsync(string? extensionsDirectory, params IMediaProvider[] providers)
     {
         var directory = Directory.CreateTempSubdirectory("rx-");
         var (hostSocket, gatewaySocket) = (SocketPath(directory, "host"), SocketPath(directory, "gateway"));
@@ -43,7 +47,8 @@ internal sealed class Sandbox : IAsyncDisposable
         await gateway.StartAsync(CancellationToken.None);
 
         var host = ExtensionHostApp.Build(
-            [$"--ExtensionHost:Socket={hostSocket}", $"--ExtensionHost:GatewaySocket={gatewaySocket}", "--Logging:LogLevel:Default=Warning"],
+            [$"--ExtensionHost:Socket={hostSocket}", $"--ExtensionHost:GatewaySocket={gatewaySocket}", "--Logging:LogLevel:Default=Warning",
+                $"--ExtensionHost:ExtensionsDirectory={extensionsDirectory}"],
             services =>
             {
                 foreach (var provider in providers)
@@ -78,18 +83,38 @@ internal sealed class Sandbox : IAsyncDisposable
     }
 }
 
-internal sealed class FakeHttp : IProviderHttp
+/// <summary>
+/// The API's HTTP client: extension requests arrive through the gateway (host-limited), stream checks come from the
+/// API itself. Playlists answer as a one-segment media playlist unless <see cref="StreamsWork"/> is off.
+/// </summary>
+internal sealed class FakeHttp : IHostLimitedHttp
 {
+    private const string MediaPlaylist = "#EXTM3U\n#EXTINF:6,\nseg0.ts\n#EXT-X-ENDLIST\n";
+
     public List<ProviderHttpRequest> Requests { get; } = [];
+    public List<ProviderHttpRequest> StreamChecks { get; } = [];
+    public Func<string, bool>? LastAllowsHost { get; private set; }
     public string UserAgent => "test-agent";
     public string? ImpersonationTarget => "chrome";
     public string Answer { get; set; } = "https://cdn.example/echo/index.m3u8";
+    public bool StreamsWork { get; set; } = true;
 
-    public Task<ProviderHttpResponse> SendAsync(ProviderHttpRequest request, CancellationToken cancellationToken)
+    public Task<ProviderHttpResponse> SendAsync(ProviderHttpRequest request, Func<string, bool> allowsHost, CancellationToken cancellationToken)
     {
-        lock (Requests)
-            Requests.Add(request);
-        return Task.FromResult(new ProviderHttpResponse { StatusCode = HttpStatusCode.OK, Body = Answer, FinalUrl = request.Url });
+        LastAllowsHost = allowsHost;
+        return Answered(Requests, request, HttpStatusCode.OK, Answer);
+    }
+
+    public Task<ProviderHttpResponse> SendAsync(ProviderHttpRequest request, CancellationToken cancellationToken) =>
+        StreamsWork
+            ? Answered(StreamChecks, request, HttpStatusCode.OK, MediaPlaylist)
+            : Answered(StreamChecks, request, HttpStatusCode.NotFound, string.Empty);
+
+    private static Task<ProviderHttpResponse> Answered(List<ProviderHttpRequest> log, ProviderHttpRequest request, HttpStatusCode status, string body)
+    {
+        lock (log)
+            log.Add(request);
+        return Task.FromResult(new ProviderHttpResponse { StatusCode = status, Body = body, FinalUrl = request.Url });
     }
 }
 

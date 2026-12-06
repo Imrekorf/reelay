@@ -62,15 +62,8 @@ public sealed partial class VixSrcProvider : EmbedProviderBase
         var probe = await HlsProbe.FetchAsync(context, ToStream(data, context), cancellationToken);
         return probe is null
             ? ResolveResult.Fail(ResolveOutcome.Error, "master playlist or its first segment did not answer")
-            : ResolveResult.Found(probe.Stream with { Subtitles = SubtitlesFromMaster(probe.Playlist) });
+            : ResolveResult.Found(probe.Stream with { Subtitles = probe.Playlist.SubtitleTracks() });
     }
-
-    /// <summary>Subtitle renditions of the master; format <c>m3u8</c> = a WebVTT segment playlist.</summary>
-    public static IReadOnlyList<SubtitleTrack> SubtitlesFromMaster(HlsPlaylist playlist) =>
-        playlist.Renditions
-            .Where(r => r.Type.Equals("SUBTITLES", StringComparison.OrdinalIgnoreCase) && r.Url is not null)
-            .Select(r => new SubtitleTrack(LanguageCodes.Normalize(r.Language ?? r.Name), r.Name ?? r.Language ?? "unknown", r.Url!, "m3u8"))
-            .ToList();
 
     public static EmbedData? ParseEmbed(string html, Uri embedUrl)
     {

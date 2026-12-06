@@ -76,8 +76,9 @@ speed, availability), and a provider that delivered an episode is reused for the
 fails.
 
 * vidlink depends on a third-party token service (`Providers:vidlink:TokenServiceUrl`).
-* Extra providers (plugins) run in the `reelay-extension-host` sandbox container, loaded from its `/plugins`
-  folder. See [docs/extensions.md](docs/extensions.md) and [src/Reelay.Providers/README.md](src/Reelay.Providers/README.md).
+* Extension providers are installed from signed extension repositories (`api/extensions`) and run in the
+  `reelay-extension-host` sandbox container. Unsigned plugins in its `/plugins` folder are used only with
+  `Extensions:AllowSideloading`. See [docs/extensions.md](docs/extensions.md).
 
 ## Downloads
 

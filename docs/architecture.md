@@ -180,8 +180,9 @@ classDiagram
 - **Implementations:** one file per site in [Providers/](../src/Reelay.Providers/Providers/). See the
   table in [the Providers README](../src/Reelay.Providers/README.md) for how each one works.
 - **Discovery:** every class implementing the contract is found automatically
-  ([ProviderRegistry.cs](../src/Reelay.Core/Providers/ProviderRegistry.cs)). Extra providers are DLLs
-  that run in the extension host sandbox ([PluginLoader.cs](../src/Reelay.ExtensionHost/PluginLoader.cs),
+  ([ProviderRegistry.cs](../src/Reelay.Core/Providers/ProviderRegistry.cs)). Extra providers come from
+  extensions installed from signed repositories ([Installing/](../src/Reelay.Extensions/Installing/)) and run in the
+  extension host sandbox ([PluginLoader.cs](../src/Reelay.ExtensionHost/PluginLoader.cs),
   [RemoteProvider.cs](../src/Reelay.Extensions/RemoteProvider.cs), [extensions.md](extensions.md)).
 - **Settings:** each provider's URL and extra settings are editable on the Settings → Providers page,
   because these sites move domains often.
@@ -194,7 +195,8 @@ that sends Chrome-like headers. When a site still blocks it, the helper repeats 
 
 **Is the link alive?** Before a stream is used,
 [HlsProbe.cs](../src/Reelay.Providers/Support/HlsProbe.cs) fetches the playlist and the first chunk.
-That catches dead mirrors and chunks disguised as PNG images.
+That catches dead mirrors and chunks disguised as PNG images. For extensions Reelay runs this check itself
+([StreamCheck.cs](../src/Reelay.Extensions/StreamCheck.cs)), so an extension only needs to reach its own sites.
 
 ## Data
 

@@ -115,17 +115,17 @@ public sealed class SandboxTests
     }
 
     [Fact]
-    public async Task Connector_registers_the_host_providers_when_they_change()
+    public async Task Connector_registers_sideloaded_providers_when_allowed()
     {
         await using var sandbox = await Sandbox.StartAsync(new EchoProvider(), new ThrowingProvider());
         var registry = Substitute.For<IProviderRegistry>();
-        var connector = new ExtensionHostConnector(sandbox.Client, sandbox.Calls, registry, Substitute.For<IProviderScorer>(),
-            Options.Create(new ExtensionsOptions()), NullLogger<ExtensionHostConnector>.Instance);
+        await using var harness = await ExtensionsHarness.CreateAsync(sandbox, registry, allowSideloading: true);
 
-        Assert.True(await connector.RefreshAsync(CancellationToken.None));
-        Assert.True(await connector.RefreshAsync(CancellationToken.None));
+        Assert.True(await harness.Host.SyncAsync(CancellationToken.None));
+        Assert.True(await harness.Host.SyncAsync(CancellationToken.None));
 
         registry.Received(1).ReplaceExtensionProviders(Arg.Is<IReadOnlyList<IMediaProvider>>(
             list => list.Select(p => p.Descriptor.Key).Order().SequenceEqual(new[] { "echo", "throws" })));
     }
 }
+

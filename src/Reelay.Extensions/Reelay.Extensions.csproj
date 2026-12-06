@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Reelay.Core\Reelay.Core.csproj" />
     <ProjectReference Include="..\Reelay.Extensions.Protocol\Reelay.Extensions.Protocol.csproj" />
+    <ProjectReference Include="..\Reelay.Providers\Reelay.Providers.csproj" />
   </ItemGroup>
 
   <ItemGroup>

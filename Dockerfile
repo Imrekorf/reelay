@@ -101,6 +101,7 @@ WORKDIR /app
 ENV ExtensionHost__Socket=/run/reelay/extension-host.sock \
     ExtensionHost__GatewaySocket=/run/reelay/gateway.sock \
     ExtensionHost__PluginDirectory=/plugins \
+    ExtensionHost__ExtensionsDirectory=/extensions \
     DOTNET_EnableDiagnostics=0
 ENTRYPOINT ["dotnet", "Reelay.ExtensionHost.dll"]
 COPY --from=build /out/extension-host .

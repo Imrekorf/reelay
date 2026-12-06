@@ -14,5 +14,12 @@ public sealed class ExtensionsOptions
     /// <summary>How often the provider list is fetched from the extension host (an unreachable host is retried every 5 s).</summary>
     public int RefreshSeconds { get; set; } = 30;
 
+    /// <summary>Where installed extensions are unpacked, <c>{id}/{version}/</c>. Empty = <c>{App:DataDirectory}/extensions</c>.
+    /// The extension host mounts it read-only.</summary>
+    public string Directory { get; set; } = string.Empty;
+
+    /// <summary>Use the extension host's sideloaded (unsigned) plugins from its plugin directory.</summary>
+    public bool AllowSideloading { get; set; }
+
     internal bool IsEnabled => !string.IsNullOrWhiteSpace(HostSocket);
 }

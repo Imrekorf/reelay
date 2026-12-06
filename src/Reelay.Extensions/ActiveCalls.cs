@@ -5,25 +5,30 @@ namespace Reelay.Extensions;
 
 /// <summary>
 /// Provider calls running in the extension host, by random id. The gateway serves HTTP only for a running call,
-/// and knows which provider it is for.
+/// and only to the hosts that call may reach.
 /// </summary>
 public sealed class ActiveCalls
 {
-    private readonly ConcurrentDictionary<string, string> _providerByCall = new();
+    private readonly ConcurrentDictionary<string, Call> _calls = new();
 
-    public Call Begin(string providerKey)
+    /// <param name="allowedHosts">Null = any public host (sideloaded providers).</param>
+    public Call Begin(string providerKey, HostAllowlist? allowedHosts = null)
     {
-        var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
-        _providerByCall[id] = providerKey;
-        return new Call(this, id);
+        var call = new Call(this, Convert.ToHexString(RandomNumberGenerator.GetBytes(16)), providerKey, allowedHosts);
+        _calls[call.Id] = call;
+        return call;
     }
 
-    public string? ProviderOf(string callId) => _providerByCall.GetValueOrDefault(callId);
+    public Call? Get(string callId) => _calls.GetValueOrDefault(callId);
 
-    public sealed class Call(ActiveCalls owner, string id) : IDisposable
+    public sealed class Call(ActiveCalls owner, string id, string providerKey, HostAllowlist? allowedHosts) : IDisposable
     {
         public string Id => id;
 
-        public void Dispose() => owner._providerByCall.TryRemove(id, out _);
+        public string ProviderKey => providerKey;
+
+        public bool Allows(string host) => allowedHosts?.Allows(host) ?? true;
+
+        public void Dispose() => owner._calls.TryRemove(id, out _);
     }
 }

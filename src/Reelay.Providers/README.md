@@ -39,8 +39,10 @@ repeats the request through it (`--impersonate <Http:ImpersonateTarget>`; wrappe
 
 Only absolute `http`/`https` URLs are sent. `NetworkGuard` refuses connections to the local network (router,
 Jellyfin, Keycloak…): it checks the resolved addresses of every connection (`ConnectCallback`), so redirects and DNS
-rebinding are covered. curl-impersonate follows no redirects itself; `CurlImpersonateClient` follows them hop by hop,
-checks each host and pins curl to the checked addresses (`--resolve`).
+rebinding are covered. Neither `HttpClient` nor curl follows redirects on its own: `ProviderHttp` and
+`CurlImpersonateClient` follow them hop by hop (at most 10), with each hop's cookies, and through `IHostLimitedHttp`
+a caller (the extension gateway) can refuse hops to hosts it does not allow. curl is pinned to the checked addresses
+(`--resolve`). `Cookie` and `Authorization` headers set by the caller are not sent on to another host.
 
 ## Writing a provider
 
@@ -106,7 +108,9 @@ A plugin assembly references only `Reelay.Providers.Abstractions` and implements
 (the base class lives in this assembly). Use `context.Http` for every request so headers, cookies and
 impersonation stay consistent, return `ResolveResult`s instead of throwing, and put the assembly into the
 extension host's plugin folder (`ExtensionHost:PluginDirectory`, `/plugins` in the `reelay-extension-host`
-container). Plugins run there, without network; `context.Http` sends through the API's gateway.
+container) and set `Extensions:AllowSideloading=true` on the API. Plugins run there, without network;
+`context.Http` sends through the API's gateway. Published extensions come from an extension repository instead
+(docs/extensions.md).
 
 The contract is versioned (`ProviderAbi.Current`, the assembly version of `Reelay.Providers.Abstractions`): a
 plugin loads when it was built against the same major and an equal or lower minor version; otherwise it is skipped

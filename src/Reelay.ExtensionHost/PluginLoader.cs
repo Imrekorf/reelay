@@ -10,7 +10,8 @@ namespace Reelay.ExtensionHost;
 /// Loads provider plugins: every <c>*.dll</c> directly in the plugin directory and every sub-folder
 /// (its <c>{folder}.dll</c> if present, else all its dlls) get their own <see cref="AssemblyLoadContext"/>.
 /// The abstractions, Microsoft.Extensions.* and framework assemblies are shared with the host so the
-/// plugin's <see cref="IMediaProvider"/> is the host's type.
+/// plugin's <see cref="IMediaProvider"/> is the host's type. Installed extensions load one at a time
+/// (<see cref="LoadExtension"/>) into collectible contexts, so a new version can replace the old one.
 /// </summary>
 public static class PluginLoader
 {
@@ -44,26 +45,16 @@ public static class PluginLoader
         {
             try
             {
-                var context = new PluginLoadContext(name, assemblies[0], baseDir);
+                var context = new PluginLoadContext(name, assemblies[0], baseDir, isCollectible: false);
                 foreach (var path in assemblies)
                 {
                     var assembly = context.LoadFromAssemblyPath(path);
-                    if (!IsCompatible(assembly, path, logger))
-                        continue;
-                    foreach (var type in GetLoadableTypes(assembly, logger))
+                    if (Incompatibility(assembly) is { } problem)
                     {
-                        if (type is not { IsClass: true, IsAbstract: false } || !typeof(IMediaProvider).IsAssignableFrom(type))
-                            continue;
-                        try
-                        {
-                            result.Add((IMediaProvider)ActivatorUtilities.CreateInstance(services, type));
-                            logger.LogInformation("Loaded provider plugin {Type} from {Path}", type.FullName, path);
-                        }
-                        catch (Exception ex)
-                        {
-                            logger.LogError(ex, "Could not create provider {Type} from {Path}", type.FullName, path);
-                        }
+                        logger.LogError("Provider plugin {Path}: {Problem}", path, problem);
+                        continue;
                     }
+                    result.AddRange(CreateProviders(assembly, services, logger, path));
                 }
             }
             catch (Exception ex)
@@ -75,14 +66,57 @@ public static class PluginLoader
         return result;
     }
 
-    private static bool IsCompatible(Assembly assembly, string path, ILogger logger)
+    /// <summary>
+    /// Loads an installed extension into its own collectible context: <paramref name="assemblyPath"/> and its
+    /// dependencies from the same folder. Unload it with <see cref="LoadedExtension.Unload"/> once replaced.
+    /// </summary>
+    /// <exception cref="InvalidDataException">An incompatible contract, a provider that can't be created, or no provider at all.</exception>
+    public static LoadedExtension LoadExtension(string name, string assemblyPath, IServiceProvider services, ILogger logger)
     {
-        if (ProviderAbi.BuiltAgainst(assembly) is not { } abi || ProviderAbi.IsCompatible(abi))
-            return true;
-        logger.LogError("Provider plugin {Path} needs provider contract {Abi}; this Reelay has {Current}. Update the plugin or Reelay",
-            path, abi.ToString(2), ProviderAbi.Current.ToString(2));
-        return false;
+        var context = new PluginLoadContext(name, assemblyPath, Path.GetDirectoryName(assemblyPath)!, isCollectible: true);
+        try
+        {
+            var assembly = context.LoadFromAssemblyPath(assemblyPath);
+            if (Incompatibility(assembly) is { } problem)
+                throw new InvalidDataException(problem);
+            var providers = CreateProviders(assembly, services, logger, assemblyPath, throwOnError: true);
+            return providers.Count > 0 ? new LoadedExtension(context, providers) : throw new InvalidDataException("contains no provider");
+        }
+        catch
+        {
+            context.Unload();
+            throw;
+        }
     }
+
+    private static List<IMediaProvider> CreateProviders(Assembly assembly, IServiceProvider services, ILogger logger, string path, bool throwOnError = false)
+    {
+        var providers = new List<IMediaProvider>();
+        foreach (var type in GetLoadableTypes(assembly, logger))
+        {
+            if (type is not { IsClass: true, IsAbstract: false } || !typeof(IMediaProvider).IsAssignableFrom(type))
+                continue;
+            try
+            {
+                providers.Add((IMediaProvider)ActivatorUtilities.CreateInstance(services, type));
+                logger.LogInformation("Loaded provider {Type} from {Path}", type.FullName, path);
+            }
+            catch (Exception ex) when (!throwOnError)
+            {
+                logger.LogError(ex, "Could not create provider {Type} from {Path}", type.FullName, path);
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidDataException($"could not create provider {type.FullName}: {ex.GetBaseException().Message}", ex);
+            }
+        }
+        return providers;
+    }
+
+    private static string? Incompatibility(Assembly assembly) =>
+        ProviderAbi.BuiltAgainst(assembly) is not { } abi || ProviderAbi.IsCompatible(abi)
+            ? null
+            : $"needs provider contract {abi.ToString(2)}; this Reelay has {ProviderAbi.Current.ToString(2)}. Update the extension or Reelay";
 
     internal static bool IsShared(string assemblyName) =>
         assemblyName == typeof(IMediaProvider).Assembly.GetName().Name
@@ -103,8 +137,8 @@ public static class PluginLoader
         }
     }
 
-    private sealed class PluginLoadContext(string name, string mainAssemblyPath, string baseDirectory)
-        : AssemblyLoadContext("ReelayPlugin:" + name, isCollectible: false)
+    private sealed class PluginLoadContext(string name, string mainAssemblyPath, string baseDirectory, bool isCollectible)
+        : AssemblyLoadContext("ReelayPlugin:" + name, isCollectible)
     {
         private readonly AssemblyDependencyResolver _resolver = new(mainAssemblyPath);
 
@@ -130,4 +164,13 @@ public static class PluginLoader
             return path is null ? IntPtr.Zero : LoadUnmanagedDllFromPath(path);
         }
     }
+}
+
+/// <summary>An extension's providers and the collectible context they live in.</summary>
+public sealed class LoadedExtension(AssemblyLoadContext context, IReadOnlyList<IMediaProvider> providers)
+{
+    public IReadOnlyList<IMediaProvider> Providers => providers;
+
+    /// <summary>The context goes once nothing refers to its providers any more (calls in progress finish first).</summary>
+    public void Unload() => context.Unload();
 }

@@ -214,6 +214,63 @@ public sealed record ProviderDto(
 /// <summary>Null properties are left unchanged. Setting values: null in the dictionary = reset to default.</summary>
 public sealed record UpdateProviderDto(bool? IsEnabled = null, IReadOnlyDictionary<string, string?>? Settings = null);
 
+// ---------- extensions ----------
+
+/// <summary>
+/// A GitHub repository (https://github.com/owner/repo) or an index.json URL. AccessToken: a GitHub token with
+/// read access, for a private repository. KeyId: the key the admin confirmed from the preview; required to add.
+/// </summary>
+public sealed record AddExtensionRepositoryDto(string Url, string? AccessToken = null, string? KeyId = null);
+
+/// <summary>Null or empty removes the token.</summary>
+public sealed record SetAccessTokenDto(string? AccessToken);
+
+/// <summary>What adding the repository would pin: confirm KeyId before adding.</summary>
+public sealed record ExtensionRepositoryPreviewDto(string Url, string Name, string KeyId, int ExtensionCount);
+
+public sealed record ExtensionRepositoryDto(
+    Guid Id,
+    string Url,
+    string Name,
+    string KeyId,
+    bool HasAccessToken,
+    long Sequence,
+    int ExtensionCount,
+    DateTimeOffset? LastFetchedAt,
+    string? LastError);
+
+public sealed record ExtensionProviderDto(string Key, string DisplayName, bool SupportsMovies, bool SupportsTv);
+
+/// <summary>An extension a repository offers. NewHosts: hosts the latest version may reach that the installed one may not.</summary>
+public sealed record AvailableExtensionDto(
+    string Id,
+    string Name,
+    string Version,
+    Guid RepositoryId,
+    string RepositoryName,
+    IReadOnlyList<string> Hosts,
+    IReadOnlyList<ExtensionProviderDto> Providers,
+    bool Nsfw,
+    string? Changelog,
+    // Built against a provider contract this Reelay can load.
+    bool IsCompatible,
+    string? InstalledVersion,
+    bool UpdateAvailable,
+    IReadOnlyList<string> NewHosts);
+
+/// <summary>Error: why the extension host has not loaded it (null when it has, or when there is no extension host).</summary>
+public sealed record InstalledExtensionDto(
+    string Id,
+    string Name,
+    string Version,
+    Guid RepositoryId,
+    IReadOnlyList<string> Hosts,
+    IReadOnlyList<string> ProviderKeys,
+    DateTimeOffset InstalledAt,
+    string? LatestVersion,
+    bool IsLoaded,
+    string? Error);
+
 // ---------- settings / api keys ----------
 
 public sealed record SettingDto(

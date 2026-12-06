@@ -30,8 +30,7 @@ public static class ServiceCollectionExtensions
                 ConnectCallback = sp.GetRequiredService<NetworkGuard>().ConnectAsync,
                 AutomaticDecompression = DecompressionMethods.All,
                 UseCookies = false, // cookies are kept per host by ProviderHttp
-                AllowAutoRedirect = true,
-                MaxAutomaticRedirections = 10,
+                AllowAutoRedirect = false, // ProviderHttp follows redirects itself, checking each hop
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5),
                 ConnectTimeout = TimeSpan.FromSeconds(10),
                 EnableMultipleHttp2Connections = true,
@@ -41,6 +40,7 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton<ProviderHttp>();
         services.TryAddSingleton<IProviderHttp>(sp => sp.GetRequiredService<ProviderHttp>());
+        services.TryAddSingleton<IHostLimitedHttp>(sp => sp.GetRequiredService<ProviderHttp>());
 
         foreach (var type in BuiltInProviderTypes())
             services.TryAddEnumerable(ServiceDescriptor.Singleton(typeof(IMediaProvider), type));

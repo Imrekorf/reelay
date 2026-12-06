@@ -72,8 +72,9 @@ Each provider is one class (usually deriving from a small base in `Reelay.Provid
 new `IMediaProvider` implementation; nothing else changes. Implementations are discovered by:
 
 1. scanning `Reelay.Providers` (built-ins), and
-2. asking the extension host (`Reelay.ExtensionHost`, a sandbox container without network) for the providers it
-   loaded from its plugin folder (each in its own `AssemblyLoadContext`, sharing `Reelay.Providers.Abstractions`).
+2. asking the extension host (`Reelay.ExtensionHost`, a sandbox container without network) for the providers of
+   the extensions installed from signed repositories (each in its own `AssemblyLoadContext`, sharing
+   `Reelay.Providers.Abstractions`).
    The API calls them over a Unix socket; their HTTP comes back through the API's gateway. See
    [extensions.md](extensions.md).
 
