@@ -8,7 +8,14 @@
                 <code>@Provider.Key</code>
                 @if (Provider.SupportsMovies) { <span class="chip">Movies</span> }
                 @if (Provider.SupportsTv) { <span class="chip">TV</span> }
-                @if (Provider.IsPlugin) { <span class="chip chip-outline">Plugin</span> }
+                @if (Extension is not null)
+                {
+                    <span class="chip chip-outline" title="Installed from an extension repository">from @Extension.Name v@(Extension.Version)</span>
+                }
+                else if (Provider.IsPlugin)
+                {
+                    <span class="chip chip-outline" title="Sideloaded into the extension host's plugins folder">Plugin</span>
+                }
             </div>
         </div>
         <label class="switch" title="@(Provider.IsEnabled ? "Enabled" : "Disabled")">
@@ -81,6 +88,7 @@
 
 @code {
     [Parameter, EditorRequired] public ProviderDto Provider { get; set; } = default!;
+    [Parameter] public InstalledExtensionDto? Extension { get; set; }
     [Parameter] public EventCallback<ProviderDto?> OnChanged { get; set; }
 
     private readonly Dictionary<string, string?> edits = [];

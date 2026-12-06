@@ -21,13 +21,14 @@ else
     <div class="provider-grid">
         @foreach (var p in providers)
         {
-            <ProviderCard Provider="p" @key="p.Key" OnChanged="Replace" />
+            <ProviderCard Provider="p" Extension="ExtensionOf(p)" @key="p.Key" OnChanged="Replace" />
         }
     </div>
 }
 
 @code {
     private List<ProviderDto>? providers;
+    private IReadOnlyList<InstalledExtensionDto> extensions = [];
     private Exception? error;
 
     protected override Task OnInitializedAsync() => LoadAsync();
@@ -37,7 +38,13 @@ else
         error = null;
         var result = await TryAsync(Api.GetProvidersAsync, ex => error = ex);
         if (result is not null) providers = result.OrderByDescending(p => p.IsEnabled).ThenByDescending(p => p.Score).ToList();
+        // Only labels the cards ("from extension X vN"); the providers are usable without it.
+        extensions = await TryAsync(Api.GetInstalledExtensionsAsync, _ => { }) ?? [];
     }
+
+    // A built-in provider with the same key wins over the extension's until the cutover, so only plugins are matched.
+    private InstalledExtensionDto? ExtensionOf(ProviderDto provider) =>
+        provider.IsPlugin ? extensions.FirstOrDefault(e => e.ProviderKeys.Contains(provider.Key, StringComparer.OrdinalIgnoreCase)) : null;
 
     private async Task Replace(ProviderDto? updated)
     {
