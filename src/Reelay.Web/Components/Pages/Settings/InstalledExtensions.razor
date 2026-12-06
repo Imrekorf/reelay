@@ -1,7 +1,10 @@
 @inherits ReelayComponentBase
 
 <section class="panel">
-    <div class="panel-header"><h2>Installed</h2></div>
+    <div class="panel-header">
+        <h2>Installed</h2>
+        <button class="btn btn-sm btn-ghost" disabled="@Checking" @onclick="OnCheck">@(Checking ? "Checking for updates…" : "Check for updates")</button>
+    </div>
     @if (Installed.Count == 0)
     {
         <p class="muted pad">No extensions installed.</p>
@@ -26,11 +29,6 @@
                                 {
                                     <div class="small"><span class="badge badge-info">@update.Version available</span></div>
                                 }
-                                <label class="check small" title="Install new versions automatically; versions that reach new hosts still wait for you">
-                                    <input type="checkbox" checked="@e.AutoUpdate" disabled="@(busy is not null)"
-                                           @onchange="change => SetAutoUpdateAsync(e, change.Value is true)" />
-                                    Auto-update
-                                </label>
                             </td>
                             <td>
                                 <HostList Hosts="update?.Hosts ?? e.Hosts" Highlight="update?.NewHosts ?? []" />
@@ -84,6 +82,8 @@
     [Parameter, EditorRequired] public IReadOnlyList<InstalledExtensionDto> Installed { get; set; } = [];
     [Parameter, EditorRequired] public IReadOnlyList<AvailableExtensionDto> Available { get; set; } = [];
     [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public bool Checking { get; set; }
+    [Parameter] public EventCallback OnCheck { get; set; }
 
     private string? busy;
 
@@ -95,10 +95,6 @@
 
     private Task ReinstallAsync(InstalledExtensionDto installed) =>
         RunAsync(installed, ct => Api.InstallExtensionAsync(installed.Id, ct), $"{installed.Name} reinstalled");
-
-    private Task SetAutoUpdateAsync(InstalledExtensionDto installed, bool enabled) =>
-        RunAsync(installed, ct => Api.SetExtensionAutoUpdateAsync(installed.Id, enabled, ct),
-            $"Auto-update {(enabled ? "on" : "off")} for {installed.Name}");
 
     private Task UninstallAsync(InstalledExtensionDto installed) =>
         RunAsync(installed, ct => Api.UninstallExtensionAsync(installed.Id, ct), $"{installed.Name} uninstalled");

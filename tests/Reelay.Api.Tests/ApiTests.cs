@@ -188,6 +188,7 @@ public sealed class ApiTests : IClassFixture<ApiFactory>
         Assert.Empty(await api.GetExtensionRepositoriesAsync());
         Assert.Empty(await api.GetAvailableExtensionsAsync());
         Assert.Empty(await api.GetInstalledExtensionsAsync());
+        Assert.Empty(await api.RefreshExtensionRepositoriesAsync());
         var statuses = new[]
         {
             await StatusOf(api.PreviewExtensionRepositoryAsync(new AddExtensionRepositoryDto("http://github.com/a/b"))),
@@ -197,7 +198,6 @@ public sealed class ApiTests : IClassFixture<ApiFactory>
             await StatusOf(api.RemoveExtensionRepositoryAsync(repository)),
             await StatusOf(api.InstallExtensionAsync("nope")),
             await StatusOf(api.UpdateExtensionAsync("nope")),
-            await StatusOf(api.SetExtensionAutoUpdateAsync("nope", false)),
             await StatusOf(api.UninstallExtensionAsync("nope")),
         };
 

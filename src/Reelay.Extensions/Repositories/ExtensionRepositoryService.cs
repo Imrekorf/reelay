@@ -59,6 +59,24 @@ public sealed class ExtensionRepositoryService(
         using var _ = await gate.AcquireAsync(cancellationToken).ConfigureAwait(false);
         if (await db.ExtensionRepositories.FindAsync([id], cancellationToken).ConfigureAwait(false) is not { } repository)
             return null;
+        await TryRefreshAsync(repository, cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return ToDto(repository);
+    }
+
+    /// <summary>Refreshes every repository, so the catalog shows the latest versions ("check for updates").</summary>
+    public async Task<IReadOnlyList<ExtensionRepositoryDto>> RefreshAllAsync(CancellationToken cancellationToken)
+    {
+        using var _ = await gate.AcquireAsync(cancellationToken).ConfigureAwait(false);
+        var all = await db.ExtensionRepositories.OrderBy(r => r.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var repository in all)
+            await TryRefreshAsync(repository, cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return all.Select(ToDto).ToList();
+    }
+
+    private async Task TryRefreshAsync(ExtensionRepository repository, CancellationToken cancellationToken)
+    {
         try
         {
             await RefreshAsync(repository, cancellationToken).ConfigureAwait(false);
@@ -67,8 +85,6 @@ public sealed class ExtensionRepositoryService(
         {
             repository.LastError = ex.Message;
         }
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return ToDto(repository);
     }
 
     /// <summary>Replaces (or with null/empty removes) the access token, e.g. when it expired.</summary>

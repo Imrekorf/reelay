@@ -150,6 +150,9 @@ public sealed class ReelayApiClient(HttpClient http)
     public Task<ExtensionRepositoryDto> AddExtensionRepositoryAsync(AddExtensionRepositoryDto request, CancellationToken ct = default) =>
         SendForAsync<ExtensionRepositoryDto>(HttpMethod.Post, "api/extensions/repositories", request, ct);
 
+    public Task<IReadOnlyList<ExtensionRepositoryDto>> RefreshExtensionRepositoriesAsync(CancellationToken ct = default) =>
+        SendForAsync<IReadOnlyList<ExtensionRepositoryDto>>(HttpMethod.Post, "api/extensions/repositories/refresh", null, ct);
+
     public Task<ExtensionRepositoryDto> RefreshExtensionRepositoryAsync(Guid id, CancellationToken ct = default) =>
         SendForAsync<ExtensionRepositoryDto>(HttpMethod.Post, $"api/extensions/repositories/{id}/refresh", null, ct);
 
@@ -168,9 +171,6 @@ public sealed class ReelayApiClient(HttpClient http)
 
     public Task<InstalledExtensionDto> InstallExtensionAsync(string id, CancellationToken ct = default) =>
         SendForAsync<InstalledExtensionDto>(HttpMethod.Post, $"api/extensions/{Uri.EscapeDataString(id)}/install", null, ct);
-
-    public Task<InstalledExtensionDto> SetExtensionAutoUpdateAsync(string id, bool enabled, CancellationToken ct = default) =>
-        SendForAsync<InstalledExtensionDto>(HttpMethod.Put, $"api/extensions/{Uri.EscapeDataString(id)}/auto-update", new SetAutoUpdateDto(enabled), ct);
 
     public Task<InstalledExtensionDto> UpdateExtensionAsync(string id, CancellationToken ct = default) =>
         SendForAsync<InstalledExtensionDto>(HttpMethod.Post, $"api/extensions/{Uri.EscapeDataString(id)}/update", null, ct);

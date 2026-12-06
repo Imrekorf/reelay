@@ -30,8 +30,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ExtensionRepositoryService>();
         services.AddScoped<ExtensionInstaller>();
         services.AddScoped<ExtensionCatalog>();
-        services.AddScoped<ExtensionUpdater>();
-        services.AddHostedService<ExtensionUpdateService>();
         services.AddHttpClient(RepositoryClient.HttpClientName, client =>
             {
                 client.Timeout = TimeSpan.FromMinutes(2);

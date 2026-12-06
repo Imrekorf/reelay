@@ -16,7 +16,8 @@ else
         its providers, which you enable and configure under Providers.
     </p>
     <div class="stack">
-        <InstalledExtensions Installed="installed" Available="available" OnChanged="LoadAsync" />
+        <InstalledExtensions Installed="installed" Available="available" OnChanged="LoadAsync"
+                             Checking="checking" OnCheck="() => CheckForUpdatesAsync(announce: true)" />
         <AvailableExtensions Available="available" OnChanged="LoadAsync" />
         <ExtensionRepositories Repositories="repositories" OnChanged="LoadAsync" />
     </div>
@@ -27,8 +28,32 @@ else
     private IReadOnlyList<AvailableExtensionDto>? available;
     private IReadOnlyList<InstalledExtensionDto>? installed;
     private Exception? error;
+    private bool checking;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    // Show what is known at once, then look for new versions in the background.
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        if (error is null)
+            await CheckForUpdatesAsync(announce: false);
+    }
+
+    private async Task CheckForUpdatesAsync(bool announce)
+    {
+        checking = true;
+        StateHasChanged();
+        var ok = await TryAsync(async ct => { await Api.RefreshExtensionRepositoriesAsync(ct); });
+        if (ok) await LoadAsync();
+        checking = false;
+        if (ok && announce) AnnounceUpdates();
+    }
+
+    private void AnnounceUpdates()
+    {
+        var updates = available?.Count(e => e.UpdateAvailable) ?? 0;
+        if (updates == 0) Toasts.Info("No updates available");
+        else Toasts.Info($"{updates} update(s) available");
+    }
 
     private async Task LoadAsync()
     {

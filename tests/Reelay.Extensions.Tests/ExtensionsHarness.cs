@@ -59,7 +59,6 @@ internal sealed class ExtensionsHarness : IAsyncDisposable
             .AddScoped<ExtensionRepositoryService>()
             .AddScoped<ExtensionInstaller>()
             .AddScoped<ExtensionCatalog>()
-            .AddScoped<ExtensionUpdater>()
             .AddSingleton(Factory(repository))
             .AddSingleton(sandbox.Client)
             .AddSingleton(sandbox.Calls)
@@ -91,22 +90,15 @@ internal sealed class ExtensionsHarness : IAsyncDisposable
     public Task<ExtensionRepositoryDto?> RefreshAsync(Guid id) =>
         WithAsync(sp => sp.GetRequiredService<ExtensionRepositoryService>().RefreshAsync(id, CancellationToken.None));
 
+    public Task<IReadOnlyList<ExtensionRepositoryDto>> RefreshAllAsync() =>
+        WithAsync(sp => sp.GetRequiredService<ExtensionRepositoryService>().RefreshAllAsync(CancellationToken.None));
+
     public Task InstallAsync(string id) =>
         WithAsync(async sp =>
         {
             await sp.GetRequiredService<ExtensionInstaller>().InstallAsync(id, CancellationToken.None);
             return true;
         });
-
-    public Task CheckForUpdatesAsync() =>
-        WithAsync(async sp =>
-        {
-            await sp.GetRequiredService<ExtensionUpdater>().CheckAsync(CancellationToken.None);
-            return true;
-        });
-
-    public Task<bool> SetAutoUpdateAsync(string id, bool enabled) =>
-        WithAsync(sp => sp.GetRequiredService<ExtensionInstaller>().SetAutoUpdateAsync(id, enabled, CancellationToken.None));
 
     public Task<bool> UninstallAsync(string id) =>
         WithAsync(sp => sp.GetRequiredService<ExtensionInstaller>().UninstallAsync(id, CancellationToken.None));

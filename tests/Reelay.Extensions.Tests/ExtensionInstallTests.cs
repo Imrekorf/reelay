@@ -225,6 +225,23 @@ public sealed class ExtensionInstallTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Checking_for_updates_flags_new_versions_without_installing_them()
+    {
+        _repository.Publish("1.0.0");
+        await _harness.AddRepositoryAsync(_repository);
+        await _harness.InstallAsync("ping");
+        _repository.Publish("1.1.0");
+
+        var refreshed = Assert.Single(await _harness.RefreshAllAsync());
+
+        Assert.Null(refreshed.LastError);
+        var offer = Assert.Single(await _harness.AvailableAsync());
+        Assert.True(offer.UpdateAvailable);
+        Assert.Equal("1.1.0", offer.Version);
+        Assert.Equal("1.0.0", Assert.Single(await _harness.InstalledAsync()).Version);
+    }
+
+    [Fact]
     public async Task Older_index_is_refused_and_the_last_good_one_kept()
     {
         _repository.Publish("1.0.0").Publish("1.1.0");

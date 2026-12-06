@@ -204,9 +204,6 @@ namespace Reelay.Api.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
-                    b.Property<bool>("AutoUpdate")
-                        .HasColumnType("INTEGER");
-
                     b.Property<string>("ContentSha256")
                         .IsRequired()
                         .HasColumnType("TEXT");

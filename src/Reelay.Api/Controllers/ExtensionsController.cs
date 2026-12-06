@@ -35,6 +35,11 @@ public sealed class ExtensionsController(ExtensionRepositoryService repositories
         return Created($"/api/extensions/repositories/{added.Id}", added);
     }
 
+    /// <summary>Fetches every repository's index again (check for updates). Refused indexes keep the last good one; see LastError.</summary>
+    [HttpPost("repositories/refresh")]
+    public async Task<ActionResult<IReadOnlyList<ExtensionRepositoryDto>>> RefreshRepositories(CancellationToken cancellationToken) =>
+        Ok(await repositories.RefreshAllAsync(cancellationToken));
+
     /// <summary>Fetches the index again. A refused index keeps the last good one; see LastError.</summary>
     [HttpPost("repositories/{id:guid}/refresh")]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -80,14 +85,6 @@ public sealed class ExtensionsController(ExtensionRepositoryService repositories
             return NotFound();
         return await Install(id, cancellationToken);
     }
-
-    /// <summary>Whether the update service installs new versions of this extension (those adding hosts still wait).</summary>
-    [HttpPut("{id}/auto-update")]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<InstalledExtensionDto>> SetAutoUpdate(string id, [FromBody] SetAutoUpdateDto request, CancellationToken cancellationToken) =>
-        await installer.SetAutoUpdateAsync(id, request.Enabled, cancellationToken)
-            ? OkOrNotFound(await catalog.GetInstalledAsync(id, cancellationToken))
-            : NotFound();
 
     /// <summary>Removes the extension and its providers (their settings and history stay).</summary>
     [HttpDelete("{id}")]
