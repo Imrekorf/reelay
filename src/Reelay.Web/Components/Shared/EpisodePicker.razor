@@ -21,7 +21,7 @@
                     <TriState State="state" />
                     <span class="season-name">@(season.Name ?? (season.Season == 0 ? "Specials" : $"Season {season.Season}"))</span>
                 </label>
-                <span class="muted small">@AiredText(season)</span>
+                <span class="muted small">@AiredText(season)@InLibraryText(season)</span>
                 @if (Selection.HasEpisodeList(season.Season))
                 {
                     <button type="button" class="btn btn-sm btn-ghost season-toggle @(open ? "open" : "")" aria-expanded="@open"
@@ -38,10 +38,18 @@
                     {
                         <li class="@(ep.Aired ? "" : "unaired")" @key="ep.Episode">
                             <label class="check">
-                                <input type="checkbox" checked="@Selection.IsSelected(ep.Season, ep.Episode)" disabled="@(!ep.Aired)"
+                                <input type="checkbox" checked="@Selection.IsSelected(ep.Season, ep.Episode)" disabled="@(!Selection.CanSelect(ep.Season, ep.Episode))"
                                        @onchange="e => SetEpisodeAsync(ep.Season, ep.Episode, e.Value is true)" />
                                 <span class="ep-code">@Format.Episode(ep.Season, ep.Episode)</span>
                                 <span class="ep-title">@(ep.Title ?? $"Episode {ep.Episode}")</span>
+                                @if (Selection.IsDownloading(ep.Season, ep.Episode))
+                                {
+                                    <span class="badge badge-active" title="Part of a request that is running">Downloading</span>
+                                }
+                                else if (Has(ep.Season, ep.Episode))
+                                {
+                                    <span class="library-tag library-tag-full" title="Already in Jellyfin">In library</span>
+                                }
                             </label>
                             <span class="muted small">@(ep.Aired ? Format.Date(ep.AirDate) : ep.AirDate is null ? "not aired" : $"airs {Format.Date(ep.AirDate)}")</span>
                         </li>
@@ -56,6 +64,15 @@
     [Parameter, EditorRequired] public IReadOnlyList<SeasonDto> Seasons { get; set; } = [];
     [Parameter, EditorRequired] public EpisodeSelection Selection { get; set; } = default!;
     [Parameter] public EventCallback OnChanged { get; set; }
+
+    /// <summary>Episodes Jellyfin already has (null/empty = unknown or none).</summary>
+    [Parameter] public IReadOnlyList<LibrarySeasonDto>? InLibrary { get; set; }
+
+    private bool Has(int season, int episode) =>
+        InLibrary?.FirstOrDefault(s => s.Season == season)?.Episodes.Contains(episode) == true;
+
+    private string InLibraryText(SeasonDto s) =>
+        InLibrary?.FirstOrDefault(x => x.Season == s.Season) is { Episodes.Count: > 0 } lib ? $" · {lib.Episodes.Count} in library" : "";
 
     private readonly HashSet<int> expanded = [];
 
