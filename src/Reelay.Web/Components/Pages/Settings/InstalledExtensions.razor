@@ -1,7 +1,10 @@
 @inherits ReelayComponentBase
 
 <section class="panel">
-    <div class="panel-header"><h2>Installed</h2></div>
+    <div class="panel-header">
+        <h2>Installed</h2>
+        <button class="btn btn-sm btn-ghost" disabled="@Checking" @onclick="OnCheck">@(Checking ? "Checking for updates…" : "Check for updates")</button>
+    </div>
     @if (Installed.Count == 0)
     {
         <p class="muted pad">No extensions installed.</p>
@@ -79,6 +82,8 @@
     [Parameter, EditorRequired] public IReadOnlyList<InstalledExtensionDto> Installed { get; set; } = [];
     [Parameter, EditorRequired] public IReadOnlyList<AvailableExtensionDto> Available { get; set; } = [];
     [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public bool Checking { get; set; }
+    [Parameter] public EventCallback OnCheck { get; set; }
 
     private string? busy;
 

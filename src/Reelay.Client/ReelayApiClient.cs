@@ -150,6 +150,9 @@ public sealed class ReelayApiClient(HttpClient http)
     public Task<ExtensionRepositoryDto> AddExtensionRepositoryAsync(AddExtensionRepositoryDto request, CancellationToken ct = default) =>
         SendForAsync<ExtensionRepositoryDto>(HttpMethod.Post, "api/extensions/repositories", request, ct);
 
+    public Task<IReadOnlyList<ExtensionRepositoryDto>> RefreshExtensionRepositoriesAsync(CancellationToken ct = default) =>
+        SendForAsync<IReadOnlyList<ExtensionRepositoryDto>>(HttpMethod.Post, "api/extensions/repositories/refresh", null, ct);
+
     public Task<ExtensionRepositoryDto> RefreshExtensionRepositoryAsync(Guid id, CancellationToken ct = default) =>
         SendForAsync<ExtensionRepositoryDto>(HttpMethod.Post, $"api/extensions/repositories/{id}/refresh", null, ct);
 

@@ -90,6 +90,9 @@ internal sealed class ExtensionsHarness : IAsyncDisposable
     public Task<ExtensionRepositoryDto?> RefreshAsync(Guid id) =>
         WithAsync(sp => sp.GetRequiredService<ExtensionRepositoryService>().RefreshAsync(id, CancellationToken.None));
 
+    public Task<IReadOnlyList<ExtensionRepositoryDto>> RefreshAllAsync() =>
+        WithAsync(sp => sp.GetRequiredService<ExtensionRepositoryService>().RefreshAllAsync(CancellationToken.None));
+
     public Task InstallAsync(string id) =>
         WithAsync(async sp =>
         {

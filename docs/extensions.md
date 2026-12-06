@@ -1,6 +1,6 @@
 # Reelay — provider extensions
 
-Status: steps 1–7 of the [rollout](#rollout) are implemented: Reelay ships no providers of its own.
+Status: steps 1–8 of the [rollout](#rollout) are implemented: Reelay ships no providers of its own.
 
 Providers move out of the Reelay codebase into **extensions** that are installed from an **extension
 repository** (a GitHub repo), much like Mihon's extension repos. Each extension can be installed, updated and
@@ -269,8 +269,6 @@ but they can move into a third container with network yet no database, secrets o
 | `ExtensionRepository` | `Id`, `BaseUrl`, `SourceUrl`, `Name`, `PublicKeyPem`, `KeyId`, `NextKeyId`, `AccessToken` (encrypted), `LastSequence`, `IndexJson` (last verified), `AddedAt`, `LastFetchedAt`, `LastError` |
 | `InstalledExtension` | `Id` (extension id), `RepositoryId`, `Name`, `Version`, `Assembly`, `PackageSha256`, `ContentSha256`, `Hosts`, `ProviderKeys`, `InstalledAt` |
 
-`AutoUpdate` comes with the update service (step 8).
-
 Enabled state stays in `ProviderState`: installing adds providers, enabling them is separate.
 
 ### Services (`Reelay.Extensions`)
@@ -278,15 +276,13 @@ Enabled state stays in `ProviderState`: installing adds providers, enabling them
 * `RepositorySource`: a GitHub URL (`github.com/owner/repo` → `raw.githubusercontent.com/owner/repo/repo/`)
   or an https `index.json` URL. `RepositoryClient` downloads with size limits through an HttpClient that refuses
   the local network. `IndexVerifier` checks signature, key id, sequence and every field of the index.
-* `ExtensionRepositoryService`: preview, add (pin), refresh (rotation, replay check), token, remove.
+* `ExtensionRepositoryService`: preview, add (pin), refresh one or all (rotation, replay check), token, remove.
 * `ExtensionInstaller`: download → SHA-256 against the index + package signature → unpack to a staging folder
   (zip slip, entry count and size capped, files 0644) → check `extension.json` → move to
   `/data/extensions/{id}/{version}/` → record → `SetExtensions` → delete the old version. Provider keys of
   another installed extension are refused.
 * `ExtensionCatalog`: what the repositories offer (installed, update, compatible, new hosts) and what is
   installed (loaded or why not).
-* `ExtensionUpdateService` (`BackgroundService`): every `Extensions:UpdateCheckHours` (default 6) refreshes
-  repositories, flags updates, installs the ones with auto-update on.
 * `ProviderRegistry`: immutable snapshot swapped on install/update/uninstall; `RegisteredProvider` carries
   `ExtensionId`, `Version` and `Source` (`Repository`, `Sideloaded`). In-flight calls keep their instance.
 
@@ -296,6 +292,7 @@ Enabled state stays in `ProviderState`: installing adds providers, enabling them
 GET    api/extensions/repositories
 POST   api/extensions/repositories/preview      { url, accessToken? } → name, keyId
 POST   api/extensions/repositories              { url, accessToken?, keyId }
+POST   api/extensions/repositories/refresh          all repositories (check for updates)
 POST   api/extensions/repositories/{id}/refresh
 PUT    api/extensions/repositories/{id}/token   { accessToken }
 DELETE api/extensions/repositories/{id}         only when none of its extensions is installed
@@ -313,6 +310,8 @@ DELETE api/extensions/{id}
 * **Installed**: name, provider keys, version, hosts, load state (loaded, not loaded with the host's reason, or
   no extension host). "Update to x.y" when a repository has a newer version; the hosts that version adds are
   highlighted. A version that failed to load can be reinstalled. Uninstall asks for confirmation.
+  Opening the tab refreshes every repository, so new versions show up; **Check for updates** does it again.
+  Nothing is installed automatically: the admin updates, which is also how new hosts are approved.
 * **Available**: what the repositories offer and is not installed: name, version, movies/TV, NSFW, the hosts it
   may reach (`*` is flagged as "any host"), repository, changelog, Install. Versions built for a newer contract
   cannot be installed.
@@ -323,8 +322,8 @@ DELETE api/extensions/{id}
 The Providers tab stays where providers are enabled, ordered and configured; a provider from an installed
 extension says "from {extension} v{version}", a sideloaded one "Plugin".
 
-Left for later: icons (a private repository's icons need its token, so the API would have to serve them) and the
-auto-update switch, which comes with the update service (step 8).
+Left for later: icons (a private repository's icons need its token, so the API would have to serve them) and a
+notification when new versions are available.
 
 ## Migration
 
@@ -353,5 +352,5 @@ installed and are loaded once a host is configured.
 | 5 | Repository client, installer, tables, API (done) | 3, 4 |
 | 6 | Extensions UI (done) | 5 |
 | 7 | Cutover: remove built-ins (done) | 5 |
-| 8 | Update service | 5 |
+| 8 | Check for updates (done) | 5 |
 | 9 | Downloader container (optional) | — |

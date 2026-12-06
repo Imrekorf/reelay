@@ -35,6 +35,11 @@ public sealed class ExtensionsController(ExtensionRepositoryService repositories
         return Created($"/api/extensions/repositories/{added.Id}", added);
     }
 
+    /// <summary>Fetches every repository's index again (check for updates). Refused indexes keep the last good one; see LastError.</summary>
+    [HttpPost("repositories/refresh")]
+    public async Task<ActionResult<IReadOnlyList<ExtensionRepositoryDto>>> RefreshRepositories(CancellationToken cancellationToken) =>
+        Ok(await repositories.RefreshAllAsync(cancellationToken));
+
     /// <summary>Fetches the index again. A refused index keeps the last good one; see LastError.</summary>
     [HttpPost("repositories/{id:guid}/refresh")]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

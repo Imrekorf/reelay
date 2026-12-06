@@ -188,6 +188,7 @@ public sealed class ApiTests : IClassFixture<ApiFactory>
         Assert.Empty(await api.GetExtensionRepositoriesAsync());
         Assert.Empty(await api.GetAvailableExtensionsAsync());
         Assert.Empty(await api.GetInstalledExtensionsAsync());
+        Assert.Empty(await api.RefreshExtensionRepositoriesAsync());
         var statuses = new[]
         {
             await StatusOf(api.PreviewExtensionRepositoryAsync(new AddExtensionRepositoryDto("http://github.com/a/b"))),
