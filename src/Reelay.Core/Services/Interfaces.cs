@@ -26,6 +26,12 @@ public interface IProviderRegistry
     ProviderContext CreateContext(string key);
 }
 
+/// <summary>Whether the engine may fetch from a host a provider returned: it must not be on the local network. [host]</summary>
+public interface IPublicNetworkGuard
+{
+    Task<bool> IsPublicHostAsync(string host, CancellationToken cancellationToken);
+}
+
 public sealed record ProviderScore(
     string Key,
     double Score,

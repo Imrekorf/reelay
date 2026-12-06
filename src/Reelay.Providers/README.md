@@ -35,6 +35,12 @@ repeats the request through it (`--impersonate <Http:ImpersonateTarget>`; wrappe
 | `Http:TimeoutSeconds` | `15` | per request; `ProviderHttpRequest.Timeout` overrides |
 | `Http:CookieLifetimeMinutes` | `10` | |
 | `Http:MaxResponseBytes` | `8388608` | bodies are truncated beyond this |
+| `Http:AllowPrivateNetworks` | `false` | off = requests to loopback/private/link-local addresses are refused (see below) |
+
+Only absolute `http`/`https` URLs are sent. `NetworkGuard` refuses connections to the local network (router,
+Jellyfin, Keycloak…): it checks the resolved addresses of every connection (`ConnectCallback`), so redirects and DNS
+rebinding are covered. curl-impersonate follows no redirects itself; `CurlImpersonateClient` follows them hop by hop,
+checks each host and pins curl to the checked addresses (`--resolve`).
 
 ## Writing a provider
 
@@ -84,8 +90,10 @@ What the base gives you:
 Rules:
 
 * Put exactly the headers the CDN needs into `ResolvedStream.Headers` (`SiteHeaders` gives Referer, Origin and
-  the client's UA) and set `Impersonate` (to `ProviderHttp.ImpersonationTarget`) only when the CDN rejects
+  the client's UA) and set `Impersonate` (to `context.Http.ImpersonationTarget`) only when the CDN rejects
   non-browser TLS.
+* The engine's `StreamSanitizer` drops streams with a non-http(s) or local-network URL, invalid headers or an
+  invalid impersonation target, and caps text, so return exactly what the CDN needs.
 * Every host the provider talks to is a setting with the current value as default.
 * Normalise subtitle languages with `LanguageCodes.Normalize` (ISO 639-1 where known).
 * Porting a small, stable decoding step (base64, XOR, AES with a key from the player bundle) is fine; executing
@@ -98,6 +106,10 @@ A plugin assembly references only `Reelay.Providers.Abstractions` and implements
 (the base class lives in this assembly). Use `context.Http` for every request so headers, cookies and
 impersonation stay consistent, return `ResolveResult`s instead of throwing, and put the assembly into
 `Providers:PluginDirectory`.
+
+The contract is versioned (`ProviderAbi.Current`, the assembly version of `Reelay.Providers.Abstractions`): a
+plugin loads when it was built against the same major and an equal or lower minor version; otherwise it is skipped
+with an error in the log. See [docs/extensions.md](../../docs/extensions.md).
 
 ## Built-in providers
 

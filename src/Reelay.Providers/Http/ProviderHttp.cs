@@ -21,12 +21,13 @@ public sealed class ProviderHttp : IProviderHttp
     private readonly CurlImpersonateClient _curl;
     private readonly HostCookieJars _cookies;
 
-    public ProviderHttp(IHttpClientFactory clientFactory, IOptionsMonitor<ProviderHttpOptions> options, ILogger<ProviderHttp> logger)
+    public ProviderHttp(
+        IHttpClientFactory clientFactory, IOptionsMonitor<ProviderHttpOptions> options, NetworkGuard network, ILogger<ProviderHttp> logger)
     {
         _clientFactory = clientFactory;
         _options = options;
         _logger = logger;
-        _curl = new CurlImpersonateClient(() => _options.CurrentValue, logger);
+        _curl = new CurlImpersonateClient(() => _options.CurrentValue, network, logger);
         _cookies = new HostCookieJars(() => TimeSpan.FromMinutes(Math.Max(0, _options.CurrentValue.CookieLifetimeMinutes)));
     }
 
@@ -37,6 +38,9 @@ public sealed class ProviderHttp : IProviderHttp
 
     public async Task<ProviderHttpResponse> SendAsync(ProviderHttpRequest request, CancellationToken cancellationToken)
     {
+        if (!IsWebUrl(request.Url))
+            return ErrorResponse(request, "only absolute http(s) URLs are allowed");
+
         var options = _options.CurrentValue;
         var timeout = request.Timeout ?? TimeSpan.FromSeconds(Math.Max(1, options.TimeoutSeconds));
         var headers = WithCookies(BrowserHeaders.Build(request, options), request.Url);
@@ -133,6 +137,8 @@ public sealed class ProviderHttp : IProviderHttp
             headers.Add(new("Cookie", cookie));
         return headers;
     }
+
+    internal static bool IsWebUrl(Uri? url) => url is { IsAbsoluteUri: true, Scheme: "http" or "https" };
 
     private static ProviderHttpResponse ErrorResponse(ProviderHttpRequest request, string error) => new() { Error = error, FinalUrl = request.Url };
 

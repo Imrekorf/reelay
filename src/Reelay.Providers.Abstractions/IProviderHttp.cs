@@ -13,6 +13,12 @@ public interface IProviderHttp
 
     /// <summary>User-Agent the client presents; use it in <see cref="ResolvedStream.Headers"/> so the CDN sees the same browser.</summary>
     string UserAgent { get; }
+
+    /// <summary>
+    /// TLS fingerprint target ("chrome") for <see cref="ResolvedStream.Impersonate"/> when a CDN rejects non-browser
+    /// TLS; null when the host has no impersonation available.
+    /// </summary>
+    string? ImpersonationTarget { get; }
 }
 
 public sealed record ProviderHttpRequest

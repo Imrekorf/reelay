@@ -128,11 +128,11 @@ public class CurlImpersonateTests
     public void Arguments_pass_target_and_headers_but_leave_identity_to_curl()
     {
         var options = new ProviderHttpOptions { ImpersonateTarget = "chrome131" };
-        var client = new CurlImpersonateClient(() => options, NullLogger.Instance);
+        var client = Curl(options);
         var request = new ProviderHttpRequest { Url = new Uri("https://site.example/a?b=c d"), Referer = new Uri("https://site.example/") };
         var headers = BrowserHeaders.Build(request, options);
 
-        var args = client.BuildArguments("/usr/bin/curl-impersonate", request, headers, TimeSpan.FromSeconds(15), "/tmp/h", "/tmp/b");
+        var args = client.BuildArguments("/usr/bin/curl-impersonate", request, headers, TimeSpan.FromSeconds(15), [], "/tmp/h", "/tmp/b");
 
         Assert.Equal(["--impersonate", "chrome131"], args.Take(2));
         Assert.Contains("Referer: https://site.example/", args);
@@ -165,17 +165,55 @@ public class CurlImpersonateTests
     public void Wrapper_scripts_get_no_impersonate_flag()
     {
         var options = new ProviderHttpOptions();
-        var client = new CurlImpersonateClient(() => options, NullLogger.Instance);
+        var client = Curl(options);
         var request = new ProviderHttpRequest { Url = new Uri("https://site.example/") };
-        var args = client.BuildArguments("/opt/curl_chrome131", request, BrowserHeaders.Build(request, options), TimeSpan.FromSeconds(5), "h", "b");
+        var args = client.BuildArguments("/opt/curl_chrome131", request, BrowserHeaders.Build(request, options), TimeSpan.FromSeconds(5), [], "h", "b");
         Assert.DoesNotContain("--impersonate", args);
     }
+
+    [Fact]
+    public void Curl_is_pinned_to_checked_addresses_and_follows_no_redirects_itself()
+    {
+        var options = new ProviderHttpOptions();
+        var request = new ProviderHttpRequest { Url = new Uri("https://site.example:8443/") };
+        var args = Curl(options).BuildArguments(
+            "/usr/bin/curl-impersonate", request, [], TimeSpan.FromSeconds(5), [IPAddress.Parse("93.184.215.14"), IPAddress.Parse("2606:2800:21f:cb07::1")], "h", "b");
+
+        Assert.Equal("site.example:8443:93.184.215.14,[2606:2800:21f:cb07::1]", args[args.ToList().IndexOf("--resolve") + 1]);
+        Assert.Equal("=http,https", args[args.ToList().IndexOf("--proto") + 1]);
+        Assert.DoesNotContain("--location", args);
+    }
+
+    [Fact]
+    public async Task Curl_refuses_a_local_network_host_before_starting()
+    {
+        var response = await Curl(new ProviderHttpOptions()).SendAsync(
+            "/nonexistent/curl-impersonate", new ProviderHttpRequest { Url = new Uri("http://127.0.0.1:8080/") }, [], TimeSpan.FromSeconds(5), CancellationToken.None);
+        Assert.Contains("local network", response.Error);
+    }
+
+    private static CurlImpersonateClient Curl(ProviderHttpOptions options) =>
+        new(() => options, new NetworkGuard(new StaticOptionsMonitor<ProviderHttpOptions>(options)), NullLogger.Instance);
 }
 
 public class ProviderHttpTests
 {
     private static ProviderHttp Create(StubHandler handler, ProviderHttpOptions? options = null) =>
-        new(new StubClientFactory(handler), new StaticOptionsMonitor<ProviderHttpOptions>(options ?? new ProviderHttpOptions { ImpersonateBinary = "" }), NullLogger<ProviderHttp>.Instance);
+        Create(handler, new StaticOptionsMonitor<ProviderHttpOptions>(options ?? new ProviderHttpOptions { ImpersonateBinary = "" }));
+
+    private static ProviderHttp Create(StubHandler handler, StaticOptionsMonitor<ProviderHttpOptions> options) =>
+        new(new StubClientFactory(handler), options, new NetworkGuard(options), NullLogger<ProviderHttp>.Instance);
+
+    [Theory]
+    [InlineData("file:///data/reelay.db")]
+    [InlineData("ftp://site.example/a")]
+    public async Task Non_http_urls_are_refused(string url)
+    {
+        var handler = new StubHandler((_, _) => throw new InvalidOperationException("must not be sent"));
+        var response = await Create(handler).SendAsync(new ProviderHttpRequest { Url = new Uri(url) }, CancellationToken.None);
+        Assert.Contains("http(s)", response.Error);
+        Assert.Empty(handler.Requests);
+    }
 
     [Fact]
     public async Task Challenge_is_flagged_and_status_is_not_thrown()

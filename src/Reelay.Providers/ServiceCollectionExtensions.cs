@@ -12,20 +12,22 @@ namespace Reelay.Providers;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers <see cref="ProviderHttpOptions"/> (section <c>"Http"</c>), <see cref="IProviderHttp"/> and every
-    /// concrete <see cref="IMediaProvider"/> in this assembly as singletons.
+    /// Registers <see cref="ProviderHttpOptions"/> (section <c>"Http"</c>), <see cref="NetworkGuard"/>,
+    /// <see cref="IProviderHttp"/> and every concrete <see cref="IMediaProvider"/> in this assembly as singletons.
     /// </summary>
     public static IServiceCollection AddReelayProviders(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<ProviderHttpOptions>().Bind(configuration.GetSection(ProviderHttpOptions.SectionName));
+        services.TryAddSingleton<NetworkGuard>();
 
         services.AddHttpClient(ProviderHttp.HttpClientName, client =>
             {
                 // Per-request timeouts are applied by ProviderHttp.
                 client.Timeout = Timeout.InfiniteTimeSpan;
             })
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler
             {
+                ConnectCallback = sp.GetRequiredService<NetworkGuard>().ConnectAsync,
                 AutomaticDecompression = DecompressionMethods.All,
                 UseCookies = false, // cookies are kept per host by ProviderHttp
                 AllowAutoRedirect = true,

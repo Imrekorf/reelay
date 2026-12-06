@@ -23,6 +23,7 @@ internal sealed class FakeHttp(Func<ProviderHttpRequest, ProviderHttpResponse> a
 {
     public List<ProviderHttpRequest> Requests { get; } = [];
     public string UserAgent => ProviderHttpOptions.DefaultUserAgent;
+    public string? ImpersonationTarget => null;
 
     public Task<ProviderHttpResponse> SendAsync(ProviderHttpRequest request, CancellationToken cancellationToken)
     {
