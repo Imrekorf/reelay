@@ -190,9 +190,6 @@ public sealed class ProvidersOptions
 {
     public const string Section = "Providers";
 
-    /// <summary>Folder with extension assemblies (one sub-folder or dll per plugin). Empty = no plugins.</summary>
-    public string? PluginDirectory { get; set; }
-
     // Per-provider settings: Providers:{key}:{SettingName}, e.g. Providers:vidlink:BaseUrl.
 }
 

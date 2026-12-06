@@ -4,7 +4,7 @@ namespace Reelay.Api.Configuration;
 public sealed class SettingsCatalog
 {
     /// <summary>Read once at startup; never loaded from or saved to the database. A trailing ':' marks a prefix.</summary>
-    private static readonly IReadOnlyList<string> BootstrapKeys = ["App:DataDirectory", "Database:", "Security:", "Auth:", "Api:"];
+    private static readonly IReadOnlyList<string> BootstrapKeys = ["App:DataDirectory", "Database:", "Security:", "Auth:", "Api:", "Extensions:HostSocket", "Extensions:GatewaySocket"];
 
     private readonly Dictionary<string, SettingDescriptor> _byKey = new(StringComparer.OrdinalIgnoreCase);
 

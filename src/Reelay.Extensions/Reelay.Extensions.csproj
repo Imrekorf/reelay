@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Reelay.Core\Reelay.Core.csproj" />
+    <ProjectReference Include="..\Reelay.Extensions.Protocol\Reelay.Extensions.Protocol.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Reelay.Extensions.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Reelay.Core.Data;
 using Reelay.Core.Entities;
 using Reelay.Core.Options;
@@ -12,8 +11,9 @@ using Reelay.Providers.Abstractions;
 namespace Reelay.Core.Providers;
 
 /// <summary>
-/// Built-in providers (DI <see cref="IEnumerable{IMediaProvider}"/>) plus plugins, loaded once on first use.
-/// Duplicate keys: the first one wins (built-ins before plugins). Makes sure each provider has a
+/// Built-in providers (DI <see cref="IEnumerable{IMediaProvider}"/>) plus the extension host's providers, as an
+/// immutable snapshot that <see cref="ReplaceExtensionProviders"/> swaps; calls in progress keep their instance.
+/// Duplicate keys: the first one wins (built-ins before extensions). Makes sure each provider has a
 /// <see cref="ProviderState"/> row.
 /// </summary>
 public sealed class ProviderRegistry : IProviderRegistry
@@ -23,15 +23,17 @@ public sealed class ProviderRegistry : IProviderRegistry
     private readonly IConfiguration _configuration;
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger<ProviderRegistry> _logger;
-    private readonly Lazy<(IReadOnlyList<RegisteredProvider> List, Dictionary<string, RegisteredProvider> ByKey)> _providers;
+    private readonly Lazy<IReadOnlyList<IMediaProvider>> _builtIns;
+    private readonly Lock _swapLock = new();
     private readonly SemaphoreSlim _ensureLock = new(1, 1);
-    private volatile bool _statesEnsured;
+    private IReadOnlyList<IMediaProvider> _extensions = [];
+    private volatile Snapshot? _snapshot;
+    private int _ensuredVersion = -1;
 
     public ProviderRegistry(
         IServiceProvider services,
         IServiceScopeFactory scopeFactory,
         IConfiguration configuration,
-        IOptions<ProvidersOptions> options,
         ILoggerFactory loggerFactory)
     {
         _services = services;
@@ -39,14 +41,22 @@ public sealed class ProviderRegistry : IProviderRegistry
         _configuration = configuration;
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<ProviderRegistry>();
-        _providers = new Lazy<(IReadOnlyList<RegisteredProvider>, Dictionary<string, RegisteredProvider>)>(
-            () => Build(options.Value.PluginDirectory), LazyThreadSafetyMode.ExecutionAndPublication);
+        _builtIns = new Lazy<IReadOnlyList<IMediaProvider>>(() => _services.GetServices<IMediaProvider>().ToList());
     }
 
-    public IReadOnlyList<RegisteredProvider> All => _providers.Value.List;
+    public IReadOnlyList<RegisteredProvider> All => Current.List;
 
     public RegisteredProvider? Get(string key) =>
-        key is not null && _providers.Value.ByKey.TryGetValue(key, out var p) ? p : null;
+        key is not null && Current.ByKey.TryGetValue(key, out var p) ? p : null;
+
+    public void ReplaceExtensionProviders(IReadOnlyList<IMediaProvider> providers)
+    {
+        lock (_swapLock)
+        {
+            _extensions = providers;
+            _snapshot = Build((_snapshot?.Version ?? 0) + 1);
+        }
+    }
 
     public async Task<IReadOnlyList<string>> GetEnabledKeysAsync(MediaKind kind, CancellationToken cancellationToken)
     {
@@ -90,27 +100,29 @@ public sealed class ProviderRegistry : IProviderRegistry
     }
 
     /// <summary>Creates missing <see cref="ProviderState"/> rows (once per process; cheap afterwards).</summary>
+    /// <remarks>Again after every <see cref="ReplaceExtensionProviders"/>.</remarks>
     public async Task EnsureStatesAsync(CancellationToken cancellationToken)
     {
-        if (_statesEnsured)
+        var snapshot = Current;
+        if (Volatile.Read(ref _ensuredVersion) == snapshot.Version)
             return;
         await _ensureLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_statesEnsured)
+            if (_ensuredVersion == snapshot.Version)
                 return;
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ReelayDbContext>();
             var existing = await db.ProviderStates.Select(s => s.Key).ToListAsync(cancellationToken).ConfigureAwait(false);
             var added = 0;
-            foreach (var provider in All.Where(p => !existing.Contains(p.Key)))
+            foreach (var provider in snapshot.List.Where(p => !existing.Contains(p.Key)))
             {
                 db.ProviderStates.Add(new ProviderState { Key = provider.Key, IsEnabled = provider.Provider.Descriptor.EnabledByDefault });
                 added++;
             }
             if (added > 0)
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            _statesEnsured = true;
+            Volatile.Write(ref _ensuredVersion, snapshot.Version);
         }
         catch (DbUpdateException ex)
         {
@@ -122,7 +134,15 @@ public sealed class ProviderRegistry : IProviderRegistry
         }
     }
 
-    private (IReadOnlyList<RegisteredProvider>, Dictionary<string, RegisteredProvider>) Build(string? pluginDirectory)
+    private Snapshot Current => _snapshot ?? BuildFirst();
+
+    private Snapshot BuildFirst()
+    {
+        lock (_swapLock)
+            return _snapshot ??= Build(0);
+    }
+
+    private Snapshot Build(int version)
     {
         var list = new List<RegisteredProvider>();
         var byKey = new Dictionary<string, RegisteredProvider>(StringComparer.OrdinalIgnoreCase);
@@ -146,12 +166,14 @@ public sealed class ProviderRegistry : IProviderRegistry
             byKey[key] = registered;
         }
 
-        foreach (var provider in _services.GetServices<IMediaProvider>())
+        foreach (var provider in _builtIns.Value)
             Add(provider, false);
-        foreach (var provider in PluginLoader.Load(pluginDirectory, _services, _logger))
+        foreach (var provider in _extensions)
             Add(provider, true);
 
         _logger.LogInformation("{Count} providers: {Keys}", list.Count, string.Join(", ", list.Select(p => p.Key)));
-        return (list, byKey);
+        return new Snapshot(version, list, byKey);
     }
+
+    private sealed record Snapshot(int Version, IReadOnlyList<RegisteredProvider> List, IReadOnlyDictionary<string, RegisteredProvider> ByKey);
 }

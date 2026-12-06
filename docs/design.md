@@ -72,8 +72,10 @@ Each provider is one class (usually deriving from a small base in `Reelay.Provid
 new `IMediaProvider` implementation; nothing else changes. Implementations are discovered by:
 
 1. scanning `Reelay.Providers` (built-ins), and
-2. loading every assembly in `Providers:PluginDirectory` (optional; each in its own `AssemblyLoadContext`,
-   sharing `Reelay.Providers.Abstractions`).
+2. asking the extension host (`Reelay.ExtensionHost`, a sandbox container without network) for the providers it
+   loaded from its plugin folder (each in its own `AssemblyLoadContext`, sharing `Reelay.Providers.Abstractions`).
+   The API calls them over a Unix socket; their HTTP comes back through the API's gateway. See
+   [extensions.md](extensions.md).
 
 Enabled/disabled state and settings live in the database and are editable on the settings page. A
 provider that is disabled is never called. Providers that can only be resolved with a full browser are
