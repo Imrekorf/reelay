@@ -20,8 +20,10 @@ else
 
     @foreach (var group in Groups)
     {
-        <section class="panel" @key="group.Key">
-            <div class="panel-header"><h2>@group.Key</h2></div>
+        <details class="panel" @key="group.Key" open="@(Section is not null || !string.IsNullOrWhiteSpace(filter))">
+            <summary class="panel-header">
+                <h2 style="display:inline"><svg class="chevron" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>@group.Key <span class="muted small">(@group.Count())</span></h2>
+            </summary>
             <div class="settings-list">
                 @foreach (var s in group)
                 {
@@ -74,7 +76,7 @@ else
                     </div>
                 }
             </div>
-        </section>
+        </details>
     }
 }
 
@@ -89,8 +91,17 @@ else
     // Unmasked secret values, by key, while their row is shown.
     private readonly Dictionary<string, string?> revealed = [];
 
+    /// <summary>Settings sections owned by an integration; they live on that integration's page, not here.</summary>
+    public static readonly string[] IntegrationSections = ["Tmdb", "Omdb", "Radarr", "Sonarr", "Jellyfin", "Bazarr"];
+
+    /// <summary>When set, show only this section (an integration's page). Otherwise show everything except integrations.</summary>
+    [Parameter] public string? Section { get; set; }
+
     private IEnumerable<IGrouping<string, SettingDto>> Groups =>
         (settings ?? [])
+            .Where(s => Section is null
+                ? !IntegrationSections.Contains(SectionOf(s.Key), StringComparer.OrdinalIgnoreCase)
+                : string.Equals(SectionOf(s.Key), Section, StringComparison.OrdinalIgnoreCase))
             .Where(s => string.IsNullOrWhiteSpace(filter) ||
                         s.Key.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
                         (s.Description?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false))
