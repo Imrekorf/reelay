@@ -8,13 +8,13 @@ namespace Reelay.Core.Services;
 
 // ---------- providers [engine] ----------
 
-/// <param name="IsPlugin">Runs in the extension host (sandbox) rather than built in.</param>
+/// <param name="IsPlugin">Runs in the extension host (sandbox); false only for providers registered in DI (tests).</param>
 public sealed record RegisteredProvider(IMediaProvider Provider, bool IsPlugin)
 {
     public string Key => Provider.Descriptor.Key;
 }
 
-/// <summary>All known providers (built-in + extension host) and their effective state.</summary>
+/// <summary>All known providers (from the extension host) and their effective state.</summary>
 public interface IProviderRegistry
 {
     IReadOnlyList<RegisteredProvider> All { get; }
@@ -26,7 +26,7 @@ public interface IProviderRegistry
     /// <summary>Settings (Providers:{key}:* with descriptor defaults), HTTP client and logger for one call.</summary>
     ProviderContext CreateContext(string key);
 
-    /// <summary>Replaces the extension host's providers; built-ins stay. Calls in progress keep their instance.</summary>
+    /// <summary>Replaces the extension host's providers. Calls in progress keep their instance.</summary>
     void ReplaceExtensionProviders(IReadOnlyList<IMediaProvider> providers);
 }
 

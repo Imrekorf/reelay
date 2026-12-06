@@ -1,7 +1,6 @@
 using Reelay.Providers.Abstractions;
-using Reelay.Providers.Support;
 
-namespace Reelay.Extensions;
+namespace Reelay.Extensions.Streams;
 
 /// <summary>
 /// Checks the streams an extension found as the downloader will see them, from outside the sandbox: CDN hosts are

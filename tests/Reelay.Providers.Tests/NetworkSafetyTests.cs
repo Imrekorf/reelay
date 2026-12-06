@@ -80,7 +80,7 @@ public class ProviderAbiTests
     [Fact]
     public void Built_against_reads_the_referenced_contract_version()
     {
-        Assert.Equal(ProviderAbi.Current, ProviderAbi.BuiltAgainst(typeof(EmbedProviderBase).Assembly));
+        Assert.Equal(ProviderAbi.Current, ProviderAbi.BuiltAgainst(typeof(Http.ProviderHttp).Assembly));
         Assert.Null(ProviderAbi.BuiltAgainst(typeof(object).Assembly));
     }
 }

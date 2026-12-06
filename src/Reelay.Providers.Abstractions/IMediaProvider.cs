@@ -3,8 +3,8 @@ using Microsoft.Extensions.Logging;
 namespace Reelay.Providers.Abstractions;
 
 /// <summary>
-/// A streaming source. One implementation per provider; built-ins live in Reelay.Providers, extensions
-/// are assemblies in the plugin directory. Implementations must be stateless and thread-safe (one
+/// A streaming source. One implementation per provider, shipped in an extension (see reelay-extensions) and run
+/// in the extension host. Implementations must be stateless and thread-safe (one
 /// instance serves all jobs) and must not throw for expected failures: return a <see cref="ResolveResult"/>.
 /// </summary>
 public interface IMediaProvider
