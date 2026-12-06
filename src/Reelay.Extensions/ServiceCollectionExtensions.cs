@@ -12,7 +12,7 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// Extension repositories, the installer and the catalog; with <c>Extensions:HostSocket</c> set also the gateway
     /// server and the connector that hands installed extensions to the extension host and registers its providers.
-    /// Needs the database, IProviderRegistry, IProviderScorer, IProviderHttp, NetworkGuard and ISecretProtector.
+    /// Needs the database, IProviderRegistry, IProviderScorer, IHostLimitedHttp, NetworkGuard and ISecretProtector.
     /// </summary>
     /// <param name="defaultDirectory">Extensions directory when <c>Extensions:Directory</c> is empty.</param>
     public static IServiceCollection AddReelayExtensions(this IServiceCollection services, IConfiguration configuration, string defaultDirectory)

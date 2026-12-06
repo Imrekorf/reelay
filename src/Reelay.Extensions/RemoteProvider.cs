@@ -20,11 +20,15 @@ public sealed class RemoteProvider(
             reply => reply.ToResult(),
             AvailabilityResult.Unknown);
 
-    public Task<ResolveResult> ResolveAsync(MediaRef media, ProviderContext context, CancellationToken cancellationToken) =>
-        CallAsync(media, context,
+    /// <summary>Resolves in the extension host, then checks the streams here (<see cref="StreamCheck"/>).</summary>
+    public async Task<ResolveResult> ResolveAsync(MediaRef media, ProviderContext context, CancellationToken cancellationToken)
+    {
+        var result = await CallAsync(media, context,
             call => host.ResolveAsync(call, cancellationToken: cancellationToken).ResponseAsync,
             reply => reply.ToResult(),
-            detail => ResolveResult.Fail(ResolveOutcome.Unreachable, detail));
+            detail => ResolveResult.Fail(ResolveOutcome.Unreachable, detail)).ConfigureAwait(false);
+        return await StreamCheck.KeepWorkingAsync(result, context, cancellationToken).ConfigureAwait(false);
+    }
 
     private async Task<TResult> CallAsync<TReply, TResult>(
         MediaRef media, ProviderContext context, Func<ProviderCall, Task<TReply>> send, Func<TReply, TResult> toResult, Func<string, TResult> unreachable)

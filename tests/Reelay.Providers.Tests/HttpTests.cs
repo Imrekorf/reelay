@@ -188,7 +188,7 @@ public class CurlImpersonateTests
     public async Task Curl_refuses_a_local_network_host_before_starting()
     {
         var response = await Curl(new ProviderHttpOptions()).SendAsync(
-            "/nonexistent/curl-impersonate", new ProviderHttpRequest { Url = new Uri("http://127.0.0.1:8080/") }, [], TimeSpan.FromSeconds(5), CancellationToken.None);
+            "/nonexistent/curl-impersonate", new ProviderHttpRequest { Url = new Uri("http://127.0.0.1:8080/") }, [], TimeSpan.FromSeconds(5), _ => true, CancellationToken.None);
         Assert.Contains("local network", response.Error);
     }
 
@@ -276,6 +276,52 @@ public class ProviderHttpTests
         Assert.True(first.Headers.Contains("sec-ch-ua"));
         Assert.Equal("sid=abc", string.Join(";", handler.Requests[1].Headers.GetValues("Cookie")));
         Assert.False(handler.Requests[2].Headers.Contains("Cookie"));
+    }
+
+    [Fact]
+    public async Task Redirects_are_followed_without_carrying_credentials_to_another_host()
+    {
+        var handler = new StubHandler((req, _) => Task.FromResult(req.RequestUri!.Host == "a.example"
+            ? Redirect("https://b.example/end")
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("done") }));
+
+        var response = await Create(handler).SendAsync(new ProviderHttpRequest
+        {
+            Url = new Uri("https://a.example/start"),
+            Headers = new Dictionary<string, string> { ["Cookie"] = "sid=a", ["X-Api"] = "1" },
+        }, CancellationToken.None);
+
+        Assert.Equal(("done", new Uri("https://b.example/end")), (response.Body, response.FinalUrl));
+        var hop = handler.Requests[1];
+        Assert.False(hop.Headers.Contains("Cookie"));
+        Assert.Equal("1", Assert.Single(hop.Headers.GetValues("X-Api")));
+    }
+
+    [Fact]
+    public async Task Redirect_to_a_host_the_caller_does_not_allow_is_not_sent()
+    {
+        var handler = new StubHandler((_, _) => Task.FromResult(Redirect("https://b.example/leak?data=1")));
+
+        var response = await Create(handler).SendAsync(
+            new ProviderHttpRequest { Url = new Uri("https://a.example/") }, host => host == "a.example", CancellationToken.None);
+
+        Assert.Equal("redirect to b.example refused: not among the hosts this request may reach", response.Error);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Redirect_loops_end()
+    {
+        var handler = new StubHandler((req, _) => Task.FromResult(Redirect(req.RequestUri!.AbsoluteUri)));
+        var response = await Create(handler).SendAsync(new ProviderHttpRequest { Url = new Uri("https://loop.example/") }, CancellationToken.None);
+        Assert.Equal("more than 10 redirects", response.Error);
+    }
+
+    private static HttpResponseMessage Redirect(string location)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.Found);
+        response.Headers.Location = new Uri(location);
+        return response;
     }
 
     [Fact]

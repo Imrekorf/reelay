@@ -50,7 +50,7 @@ repository index is **signed**.
 ```
 reelay-extensions/
   Directory.Build.props                  pins the Reelay.Providers.Abstractions version
-  common/Reelay.Extensions.Common/       EmbedProviderBase, HlsProbe, HlsPlaylist, MediaUrls, Json
+  common/Reelay.Extensions.Common/       EmbedProviderBase, MediaUrls, Json
   src/vidrock/   Reelay.Extension.Vidrock.csproj  extension.json  icon.png
   src/vixsrc/    …
   tests/                                 offline fixture tests + live tests
@@ -58,7 +58,7 @@ reelay-extensions/
 ```
 
 `Reelay.Extensions.Common` is shipped **inside every package**. Each extension has its own load context, so
-different Common versions coexist and a fix in `HlsProbe` or `EmbedProviderBase` needs no Reelay release
+different Common versions coexist and a fix in `EmbedProviderBase` or `MediaUrls` needs no Reelay release
 either. That is why these helpers do not move into the abstractions.
 
 The abstractions are referenced through a git submodule of Reelay pinned to a tag at first; later through a
@@ -77,8 +77,10 @@ NuGet package (nuget.org — GitHub Packages needs a token even to restore).
 }
 ```
 
-`hosts` is the HTTP allowlist (see [HTTP gateway](#http-gateway)). One extension holds one provider for now;
-the index format already allows several.
+`hosts` is the HTTP allowlist (see [HTTP gateway](#http-gateway)): the sites the provider calls, as
+`example.com`, `*.example.com` or `*` on its own. CDN hosts of the streams it returns need no entry, because Reelay
+checks those streams itself ([Stream check](#stream-check)). One extension holds one provider for now; the index
+format already allows several.
 
 ### Published layout (`repo` branch)
 
@@ -199,8 +201,10 @@ All provider HTTP already goes through `IProviderHttp`; in the sandbox it is a p
 
 * **Host allowlist per extension**: the `hosts` from `extension.json` plus the hosts of URL settings the admin
   set, checked per call (`ActiveCalls`). Shown before install; new hosts in an update are shown as a permission
-  change (`NewHosts`). Redirects are followed by `ProviderHttp` and are not checked against the allowlist (the
-  local-network rule still applies to every hop). Sideloaded providers may reach any public host.
+  change (`NewHosts`). `ProviderHttp` follows redirects itself, hop by hop, and the gateway passes it the call's
+  allowlist (`IHostLimitedHttp`), so a redirect to another host is refused before it is sent; credentials the
+  extension set (`Cookie`, `Authorization`) are not carried to another host. Sideloaded providers may reach any
+  public host.
 * **No local network**: loopback, private, link-local, CGNAT, multicast and unspecified addresses are refused,
   checked on the resolved address of every connection (`SocketsHttpHandler.ConnectCallback`), so redirects and
   DNS rebinding do not get around it. The same check applies to curl-impersonate and to the stream URLs
@@ -216,6 +220,15 @@ Provider results feed yt-dlp on the real machine, so `StreamSanitizer` checks ev
 * labels, languages and formats are length-limited; stream and subtitle counts are capped.
 
 Invalid entries are dropped (and logged); a result left with no streams becomes `Error`.
+
+### Stream check
+
+An extension returns streams as its site lists them; `RemoteProvider` then checks them in the API with the
+unrestricted client, as the downloader will fetch them (`StreamCheck` on `HlsProbe`): the HLS playlist, its best
+variant and the first KB of the first segment. Dead streams are dropped (none left = `Error`), heights are filled
+in, segments disguised as PNG are flagged, and a stream without subtitles gets the subtitle renditions of its
+master playlist. The CDN hosts are named in API answers and change per title; checking them here keeps them out of
+`hosts`, and the API fetches those URLs anyway.
 
 ### Downloader (later)
 

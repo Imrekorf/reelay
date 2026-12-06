@@ -195,7 +195,8 @@ that sends Chrome-like headers. When a site still blocks it, the helper repeats 
 
 **Is the link alive?** Before a stream is used,
 [HlsProbe.cs](../src/Reelay.Providers/Support/HlsProbe.cs) fetches the playlist and the first chunk.
-That catches dead mirrors and chunks disguised as PNG images.
+That catches dead mirrors and chunks disguised as PNG images. For extensions Reelay runs this check itself
+([StreamCheck.cs](../src/Reelay.Extensions/StreamCheck.cs)), so an extension only needs to reach its own sites.
 
 ## Data
 

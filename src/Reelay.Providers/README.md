@@ -39,8 +39,10 @@ repeats the request through it (`--impersonate <Http:ImpersonateTarget>`; wrappe
 
 Only absolute `http`/`https` URLs are sent. `NetworkGuard` refuses connections to the local network (router,
 Jellyfin, Keycloak…): it checks the resolved addresses of every connection (`ConnectCallback`), so redirects and DNS
-rebinding are covered. curl-impersonate follows no redirects itself; `CurlImpersonateClient` follows them hop by hop,
-checks each host and pins curl to the checked addresses (`--resolve`).
+rebinding are covered. Neither `HttpClient` nor curl follows redirects on its own: `ProviderHttp` and
+`CurlImpersonateClient` follow them hop by hop (at most 10), with each hop's cookies, and through `IHostLimitedHttp`
+a caller (the extension gateway) can refuse hops to hosts it does not allow. curl is pinned to the checked addresses
+(`--resolve`). `Cookie` and `Authorization` headers set by the caller are not sent on to another host.
 
 ## Writing a provider
 

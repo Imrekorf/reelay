@@ -3,14 +3,16 @@ using Microsoft.Extensions.Logging;
 using Reelay.Core.Security;
 using Reelay.Extensions.Protocol;
 using Reelay.Providers.Abstractions;
+using Reelay.Providers.Http;
 
 namespace Reelay.Extensions;
 
 /// <summary>
 /// The extension host's way to the network: requests of a running provider call are checked (host allowlist, headers) and sent through the
-/// API's <see cref="IProviderHttp"/> (browser headers, impersonation, local network blocked).
+/// API's <see cref="IHostLimitedHttp"/> (browser headers, impersonation, local network blocked), which holds every redirect hop to the
+/// same allowlist.
 /// </summary>
-internal sealed class GatewayService(IProviderHttp http, ActiveCalls calls, ILogger<GatewayService> logger) : Gateway.GatewayBase
+internal sealed class GatewayService(IHostLimitedHttp http, ActiveCalls calls, ILogger<GatewayService> logger) : Gateway.GatewayBase
 {
     public override async Task<GatewayReply> Send(GatewayRequest request, ServerCallContext context)
     {
@@ -24,7 +26,7 @@ internal sealed class GatewayService(IProviderHttp http, ActiveCalls calls, ILog
             return Refused(problem);
         }
 
-        var response = await http.SendAsync(providerRequest, context.CancellationToken).ConfigureAwait(false);
+        var response = await http.SendAsync(providerRequest, call.Allows, context.CancellationToken).ConfigureAwait(false);
         return response.ToGatewayReply();
     }
 

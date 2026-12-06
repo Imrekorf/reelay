@@ -84,6 +84,40 @@ public sealed class ExtensionInstallTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Streams_are_checked_by_reelay_so_cdn_hosts_need_no_allowlist_entry()
+    {
+        _repository.Publish("1.0.0", hosts: ["ping.example"]);
+        await _harness.AddRepositoryAsync(_repository);
+        await _harness.InstallAsync("ping");
+        var provider = Assert.Single(_harness.Registered);
+
+        var result = await provider.ResolveAsync(TestMedia.FightClub, _sandbox.Context(("BaseUrl", PingProvider.DefaultBaseUrl)), CancellationToken.None);
+
+        Assert.Equal(ResolveOutcome.Success, result.Outcome);
+        Assert.Equal("ping.example", Assert.Single(_sandbox.Http.Requests).Url.Host);
+        Assert.Equal(
+            new[] { "https://cdn.example/echo/index.m3u8", "https://cdn.example/echo/seg0.ts" },
+            _sandbox.Http.StreamChecks.Select(r => r.Url.ToString()));
+        Assert.True(_sandbox.Http.LastAllowsHost!("ping.example"));
+        Assert.False(_sandbox.Http.LastAllowsHost("cdn.example"));
+    }
+
+    [Fact]
+    public async Task Streams_that_do_not_answer_are_dropped()
+    {
+        _repository.Publish("1.0.0");
+        await _harness.AddRepositoryAsync(_repository);
+        await _harness.InstallAsync("ping");
+        _sandbox.Http.StreamsWork = false;
+
+        var result = await Assert.Single(_harness.Registered)
+            .ResolveAsync(TestMedia.FightClub, _sandbox.Context(("BaseUrl", PingProvider.DefaultBaseUrl)), CancellationToken.None);
+
+        Assert.Equal(ResolveOutcome.Error, result.Outcome);
+        Assert.Contains("none answered", result.Detail);
+    }
+
+    [Fact]
     public async Task Changed_base_url_setting_is_allowed()
     {
         _repository.Publish("1.0.0", hosts: ["ping.example"]);

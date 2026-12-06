@@ -4,12 +4,12 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Reelay.Extensions.Protocol;
-using Reelay.Providers.Abstractions;
+using Reelay.Providers.Http;
 
 namespace Reelay.Extensions;
 
 /// <summary>Serves <see cref="GatewayService"/> on its own Kestrel, bound only to the gateway socket (never the API port).</summary>
-internal sealed class GatewayServer(IProviderHttp http, ActiveCalls calls, ILoggerFactory loggerFactory, IOptions<ExtensionsOptions> options)
+internal sealed class GatewayServer(IHostLimitedHttp http, ActiveCalls calls, ILoggerFactory loggerFactory, IOptions<ExtensionsOptions> options)
     : IHostedService, IAsyncDisposable
 {
     private WebApplication? _app;

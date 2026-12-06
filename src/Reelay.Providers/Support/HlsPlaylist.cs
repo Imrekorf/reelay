@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Reelay.Providers.Abstractions;
 
 namespace Reelay.Providers.Support;
 
@@ -25,6 +26,13 @@ public sealed partial class HlsPlaylist
 
     /// <summary>Highest variant height, or null when no variant declares a resolution.</summary>
     public int? MaxHeight => Variants.Select(v => v.Height).Where(h => h is > 0).DefaultIfEmpty(null).Max();
+
+    /// <summary>Subtitle renditions of a master playlist; format <c>m3u8</c> = a WebVTT segment playlist.</summary>
+    public IReadOnlyList<SubtitleTrack> SubtitleTracks() =>
+        Renditions
+            .Where(r => r.Type.Equals("SUBTITLES", StringComparison.OrdinalIgnoreCase) && r.Url is not null)
+            .Select(r => new SubtitleTrack(LanguageCodes.Normalize(r.Language ?? r.Name), r.Name ?? r.Language ?? "unknown", r.Url!, "m3u8"))
+            .ToList();
 
     public static HlsPlaylist Parse(string text, Uri baseUrl)
     {
