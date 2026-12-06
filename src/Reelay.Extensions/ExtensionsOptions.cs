@@ -5,7 +5,7 @@ public sealed class ExtensionsOptions
 {
     public const string Section = "Extensions";
 
-    /// <summary>Unix socket of the extension host. Empty = no extension host: only built-in providers.</summary>
+    /// <summary>Unix socket of the extension host. Empty = no extension host, so no providers.</summary>
     public string HostSocket { get; set; } = string.Empty;
 
     /// <summary>Unix socket the API serves the gateway on: the extension host's only way to the network.</summary>
@@ -20,6 +20,7 @@ public sealed class ExtensionsOptions
 
     /// <summary>Use the extension host's sideloaded (unsigned) plugins from its plugin directory.</summary>
     public bool AllowSideloading { get; set; }
+
 
     internal bool IsEnabled => !string.IsNullOrWhiteSpace(HostSocket);
 }

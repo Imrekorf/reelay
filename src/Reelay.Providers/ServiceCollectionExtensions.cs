@@ -1,5 +1,4 @@
 using System.Net;
-using System.Reflection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -12,8 +11,9 @@ namespace Reelay.Providers;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers <see cref="ProviderHttpOptions"/> (section <c>"Http"</c>), <see cref="NetworkGuard"/>,
-    /// <see cref="IProviderHttp"/> and every concrete <see cref="IMediaProvider"/> in this assembly as singletons.
+    /// Registers the HTTP layer providers run on: <see cref="ProviderHttpOptions"/> (section <c>"Http"</c>),
+    /// <see cref="NetworkGuard"/>, <see cref="IProviderHttp"/> and <see cref="IHostLimitedHttp"/>, as singletons.
+    /// The providers themselves come from extensions.
     /// </summary>
     public static IServiceCollection AddReelayProviders(this IServiceCollection services, IConfiguration configuration)
     {
@@ -41,22 +41,6 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<ProviderHttp>();
         services.TryAddSingleton<IProviderHttp>(sp => sp.GetRequiredService<ProviderHttp>());
         services.TryAddSingleton<IHostLimitedHttp>(sp => sp.GetRequiredService<ProviderHttp>());
-
-        foreach (var type in BuiltInProviderTypes())
-            services.TryAddEnumerable(ServiceDescriptor.Singleton(typeof(IMediaProvider), type));
-
         return services;
     }
-
-    /// <summary>Concrete, public <see cref="IMediaProvider"/> types in this assembly.</summary>
-    public static IReadOnlyList<Type> BuiltInProviderTypes() =>
-        typeof(ServiceCollectionExtensions).Assembly.GetTypes()
-            .Where(t => t is { IsClass: true, IsAbstract: false, IsPublic: true } && typeof(IMediaProvider).IsAssignableFrom(t))
-            .Where(t => t.GetCustomAttribute<ExcludeFromRegistrationAttribute>() is null)
-            .OrderBy(t => t.FullName, StringComparer.Ordinal)
-            .ToList();
 }
-
-/// <summary>Keeps an <see cref="IMediaProvider"/> class out of the automatic registration (e.g. work in progress).</summary>
-[AttributeUsage(AttributeTargets.Class)]
-public sealed class ExcludeFromRegistrationAttribute : Attribute;

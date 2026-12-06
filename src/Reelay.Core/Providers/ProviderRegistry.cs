@@ -11,10 +11,10 @@ using Reelay.Providers.Abstractions;
 namespace Reelay.Core.Providers;
 
 /// <summary>
-/// Built-in providers (DI <see cref="IEnumerable{IMediaProvider}"/>) plus the extension host's providers, as an
-/// immutable snapshot that <see cref="ReplaceExtensionProviders"/> swaps; calls in progress keep their instance.
-/// Duplicate keys: the first one wins (built-ins before extensions). Makes sure each provider has a
-/// <see cref="ProviderState"/> row.
+/// The extension host's providers, plus any registered in DI (<see cref="IEnumerable{IMediaProvider}"/>: none in
+/// Reelay itself, which ships no providers; tests use it), as an immutable snapshot that
+/// <see cref="ReplaceExtensionProviders"/> swaps; calls in progress keep their instance. Duplicate keys: the first
+/// one wins (DI before extensions). Makes sure each provider has a <see cref="ProviderState"/> row.
 /// </summary>
 public sealed class ProviderRegistry : IProviderRegistry
 {
@@ -23,7 +23,7 @@ public sealed class ProviderRegistry : IProviderRegistry
     private readonly IConfiguration _configuration;
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger<ProviderRegistry> _logger;
-    private readonly Lazy<IReadOnlyList<IMediaProvider>> _builtIns;
+    private readonly Lazy<IReadOnlyList<IMediaProvider>> _registered;
     private readonly Lock _swapLock = new();
     private readonly SemaphoreSlim _ensureLock = new(1, 1);
     private IReadOnlyList<IMediaProvider> _extensions = [];
@@ -41,7 +41,7 @@ public sealed class ProviderRegistry : IProviderRegistry
         _configuration = configuration;
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<ProviderRegistry>();
-        _builtIns = new Lazy<IReadOnlyList<IMediaProvider>>(() => _services.GetServices<IMediaProvider>().ToList());
+        _registered = new Lazy<IReadOnlyList<IMediaProvider>>(() => _services.GetServices<IMediaProvider>().ToList());
     }
 
     public IReadOnlyList<RegisteredProvider> All => Current.List;
@@ -166,7 +166,7 @@ public sealed class ProviderRegistry : IProviderRegistry
             byKey[key] = registered;
         }
 
-        foreach (var provider in _builtIns.Value)
+        foreach (var provider in _registered.Value)
             Add(provider, false);
         foreach (var provider in _extensions)
             Add(provider, true);

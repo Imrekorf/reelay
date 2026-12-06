@@ -1,5 +1,6 @@
 using Grpc.Core;
 using Reelay.Extensions.Protocol;
+using Reelay.Extensions.Streams;
 using Reelay.Providers.Abstractions;
 
 namespace Reelay.Extensions;

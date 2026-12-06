@@ -1,13 +1,15 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Reelay.Providers.Abstractions;
 
-namespace Reelay.Providers.Support;
+namespace Reelay.Extensions.Streams;
 
 /// <summary>
 /// Checks a stream as the downloader will see it: its playlist, then the start of the first segment (dead CDNs
 /// often still serve playlists). Each request carries the stream's own headers.
 /// </summary>
-public static class HlsProbe
+internal static partial class HlsProbe
 {
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(6);
 
@@ -38,20 +40,19 @@ public static class HlsProbe
         if (segment == SegmentCheck.Dead)
             return null;
 
-        var height = playlist.MaxHeight ?? stream.Height ?? MediaUrls.GuessHeight(stream.Url);
+        var height = playlist.MaxHeight ?? stream.Height ?? GuessHeight(stream.Url);
         return new Result(stream with { Height = height, DisguisedSegments = segment == SegmentCheck.Disguised }, playlist);
     }
 
-    /// <summary>Probes HLS streams in parallel and drops dead ones; other formats pass through. Order is kept.</summary>
-    public static async Task<IReadOnlyList<ResolvedStream>> KeepWorkingAsync(
-        ProviderContext context, IEnumerable<ResolvedStream> streams, CancellationToken cancellationToken)
+    /// <summary>Height from a path such as <c>…/720/index.m3u8</c> or <c>…_1080p.mp4</c>.</summary>
+    public static int? GuessHeight(Uri url)
     {
-        var probes = streams.Select(async s => s.Format == StreamFormat.Hls
-            ? (await FetchAsync(context, s, cancellationToken))?.Stream
-            : s);
-        var results = await Task.WhenAll(probes);
-        return results.OfType<ResolvedStream>().ToList();
+        var match = HeightInPath().Matches(url.AbsolutePath).LastOrDefault();
+        return match is null ? null : int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
     }
+
+    [GeneratedRegex(@"(?<![0-9])(2160|1440|1080|720|576|480|360|240)p?(?![0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex HeightInPath();
 
     private static async Task<HlsPlaylist?> FetchPlaylistAsync(ProviderContext context, ResolvedStream stream, Uri url, CancellationToken cancellationToken)
     {

@@ -2,16 +2,16 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Reelay.Providers.Abstractions;
 
-namespace Reelay.Providers.Support;
+namespace Reelay.Extensions.Streams;
 
 /// <summary>A variant (<c>#EXT-X-STREAM-INF</c>) of an HLS master playlist.</summary>
-public sealed record HlsVariant(Uri Url, int? Bandwidth, int? Width, int? Height, string? Codecs);
+internal sealed record HlsVariant(Uri Url, int? Bandwidth, int? Width, int? Height, string? Codecs);
 
 /// <summary>An alternative rendition (<c>#EXT-X-MEDIA</c>): audio, subtitles…</summary>
-public sealed record HlsRendition(string Type, string? Language, string? Name, Uri? Url, bool IsDefault);
+internal sealed record HlsRendition(string Type, string? Language, string? Name, Uri? Url, bool IsDefault);
 
 /// <summary>Minimal HLS playlist reader: enough to tell master from media playlists and read variant heights.</summary>
-public sealed partial class HlsPlaylist
+internal sealed partial class HlsPlaylist
 {
     [GeneratedRegex("""([A-Z0-9-]+)=("[^"]*"|[^,]*)""", RegexOptions.CultureInvariant)]
     private static partial Regex AttributePattern();

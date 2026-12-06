@@ -42,9 +42,8 @@ else
         extensions = await TryAsync(Api.GetInstalledExtensionsAsync, _ => { }) ?? [];
     }
 
-    // A built-in provider with the same key wins over the extension's until the cutover, so only plugins are matched.
     private InstalledExtensionDto? ExtensionOf(ProviderDto provider) =>
-        provider.IsPlugin ? extensions.FirstOrDefault(e => e.ProviderKeys.Contains(provider.Key, StringComparer.OrdinalIgnoreCase)) : null;
+        extensions.FirstOrDefault(e => e.ProviderKeys.Contains(provider.Key, StringComparer.OrdinalIgnoreCase));
 
     private async Task Replace(ProviderDto? updated)
     {

@@ -1,6 +1,6 @@
 # Reelay — provider extensions
 
-Status: steps 1–6 of the [rollout](#rollout) are implemented.
+Status: steps 1–7 of the [rollout](#rollout) are implemented: Reelay ships no providers of its own.
 
 Providers move out of the Reelay codebase into **extensions** that are installed from an **extension
 repository** (a GitHub repo), much like Mihon's extension repos. Each extension can be installed, updated and
@@ -17,13 +17,13 @@ repository index is **signed**.
 * Extension code can never touch the database, secrets, `/media` or the local network, and cannot run programs
   on the host.
 * A tampered, replayed or unsigned index or package is refused.
-* Existing installs keep their provider settings, scores and history (provider keys do not change).
+* Provider settings, scores and history are keyed by provider key, so they survive reinstalling and updates.
 
 ## What exists today
 
 * `Reelay.Providers.Abstractions` is the contract (`IMediaProvider`, `IProviderHttp`, models).
-* The built-in providers depend only on the abstractions plus helpers in `Reelay.Providers`
-  (`EmbedProviderBase`, `Support/*`), never on the host's HTTP internals.
+* Reelay ships no providers: the former built-ins (vixsrc, vidrock, moviesapi, vidlink, vidnest) are extensions
+  in reelay-extensions, with `EmbedProviderBase` and their helpers. `Reelay.Providers` is the HTTP layer.
 * [PluginLoader.cs](../src/Reelay.ExtensionHost/PluginLoader.cs) loads sideloaded DLLs into non-collectible
   `AssemblyLoadContext`s once per process, and installed extensions into collectible ones.
 * Provider state (`ProviderState`), settings (`Providers:{key}:*`) and attempts are keyed by provider key.
@@ -174,7 +174,7 @@ Anything coming back over the socket is treated as untrusted (`ProtocolMapping`,
 
 In the API, `RemoteProvider : IMediaProvider` proxies one remote provider, so the engine, scoring and settings
 code stay unchanged. `ExtensionHostConnector` fetches the provider list every `Extensions:RefreshSeconds` and
-swaps it into the registry's snapshot (built-ins win duplicate keys); calls in progress keep their instance.
+swaps it into the registry's snapshot; calls in progress keep their instance.
 When the host is down, remote providers answer `Unreachable` and the existing cooldown applies; the host is
 retried every 5 s.
 
@@ -243,8 +243,7 @@ but they can move into a third container with network yet no database, secrets o
   without the index).
 * **Key pinning**: adding a repository is two calls: the preview fetches `publicKey.pem` and the index, checks
   them and shows the key id; adding sends that key id back and pins the key only if it is still the same.
-  Repositories from config (`Extensions:DefaultRepositories:N:Url`, `…:KeyFingerprint`, step 7) are pinned
-  without a prompt.
+  Reelay knows no repository of its own: every repository is added, and its key confirmed, by the admin.
 * **Index checks**: signature valid, `keyId` matches the pinned key, `sequence` ≥ the last accepted one
   (rollback protection). A refused index leaves the last good one in use and shows the error on the repo.
 * **Install checks**: package SHA-256 matches the signed index and its own signature verifies. Verification
@@ -283,7 +282,7 @@ Enabled state stays in `ProviderState`: installing adds providers, enabling them
 * `ExtensionInstaller`: download → SHA-256 against the index + package signature → unpack to a staging folder
   (zip slip, entry count and size capped, files 0644) → check `extension.json` → move to
   `/data/extensions/{id}/{version}/` → record → `SetExtensions` → delete the old version. Provider keys of
-  another installed extension are refused; a built-in provider with the same key wins until the cutover (step 7).
+  another installed extension are refused.
 * `ExtensionCatalog`: what the repositories offer (installed, update, compatible, new hosts) and what is
   installed (loaded or why not).
 * `ExtensionUpdateService` (`BackgroundService`): every `Extensions:UpdateCheckHours` (default 6) refreshes
@@ -322,20 +321,26 @@ DELETE api/extensions/{id}
   remove the token, remove; the last fetch error is shown.
 
 The Providers tab stays where providers are enabled, ordered and configured; a provider from an installed
-extension says "from {extension} v{version}", a sideloaded one "Plugin". Until the cutover a built-in provider
-with the same key wins, and its card carries no extension label.
+extension says "from {extension} v{version}", a sideloaded one "Plugin".
 
 Left for later: icons (a private repository's icons need its token, so the API would have to serve them) and the
 auto-update switch, which comes with the update service (step 8).
 
 ## Migration
 
-1. Move `Providers/*`, `EmbedProviderBase` and `Support/*` with their tests to `reelay-extensions`. Keys stay.
-2. `Reelay.Providers` keeps only the HTTP layer (later renamed `Reelay.Providers.Http`).
-3. On first start with no repositories and no extensions, add the default repository and install every
-   extension whose provider key already has a `ProviderState` row.
-4. Compose gets the `reelay-extension-host` service; `/plugins` moves to it. `/data/extensions` lives in the
+Done in step 7:
+
+1. `Providers/*`, `EmbedProviderBase` and `Support/*` moved to `reelay-extensions` with their tests; keys stay.
+   `HlsProbe` and `HlsPlaylist` stay in Reelay for the [stream check](#stream-check) (`Reelay.Extensions/Streams`).
+2. `Reelay.Providers` keeps only the HTTP layer (a rename to `Reelay.Providers.Http` can come later).
+3. Reelay knows no repository: after the upgrade it starts without providers until the admin adds a repository
+   (for example `https://github.com/Imrekorf/reelay-extensions`) and installs extensions. `ProviderState` rows
+   and provider settings are keyed by provider key, so a reinstalled former built-in finds them again.
+4. Compose has the `reelay-extension-host` service; `/plugins` moved to it. `/data/extensions` lives in the
    existing `/data` volume.
+
+Without an extension host (`Extensions:HostSocket` empty) Reelay has no providers; extensions can still be
+installed and are loaded once a host is configured.
 
 ## Rollout
 
@@ -347,6 +352,6 @@ auto-update switch, which comes with the update service (step 8).
 | 4 | `reelay-extensions` repo, `extension.json`, signed CI publishing (done) | 1 |
 | 5 | Repository client, installer, tables, API (done) | 3, 4 |
 | 6 | Extensions UI (done) | 5 |
-| 7 | Cutover: remove built-ins, seed default repository | 5 |
+| 7 | Cutover: remove built-ins (done) | 5 |
 | 8 | Update service | 5 |
 | 9 | Downloader container (optional) | — |
