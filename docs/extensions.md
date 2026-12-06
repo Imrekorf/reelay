@@ -1,6 +1,6 @@
 # Reelay — provider extensions
 
-Status: **proposed**. Steps 1–2 of the [rollout](#rollout) are in progress.
+Status: steps 1–3 of the [rollout](#rollout) are implemented.
 
 Providers move out of the Reelay codebase into **extensions** that are installed from an **extension
 repository** (a GitHub repo), much like Mihon's extension repos. Each extension can be installed, updated and
@@ -157,20 +157,35 @@ the gateway and return results the API validates.
 
 ### Channel
 
-gRPC over the Unix socket.
+gRPC ([extensions.proto](../src/Reelay.Extensions.Protocol/extensions.proto)) over two Unix sockets in a folder
+both containers mount (`/run/reelay`):
 
-| Direction | Calls |
-| --- | --- |
-| API → host | `List` (descriptors), `CheckAvailability`, `Resolve`, `Load(id, version)`, `Unload(id)` |
-| host → API | `HttpSend(request)`, `Log(entry)` |
+| Socket | Served by | Calls |
+| --- | --- | --- |
+| `extension-host.sock` | extension host | `ListProviders`, `CheckAvailability`, `Resolve` |
+| `gateway.sock` | API (its own Kestrel, never the API port) | `Send` (HTTP for a running provider call) |
 
-Each call carries only that provider's settings (`Providers:{key}:*`); the host never sees other
-configuration.
+Each call carries a random call id and only that provider's settings (`Providers:{key}:*`); the host never sees
+other configuration. The gateway serves requests only for a call id that is still running, and checks header
+names and values, the destination and the content type before sending through the API's `ProviderHttp`.
+Anything coming back over the socket is treated as untrusted (`ProtocolMapping`, then `StreamSanitizer`).
 
 In the API, `RemoteProvider : IMediaProvider` proxies one remote provider, so the engine, scoring and settings
-code stay unchanged. When the host is down, remote providers answer `Unreachable` and the existing cooldown
-applies. The host loads every extension version into a collectible load context and swaps an immutable
-snapshot; if an old context will not unload it restarts itself and the API reconnects.
+code stay unchanged. `ExtensionHostConnector` fetches the provider list every `Extensions:RefreshSeconds` and
+swaps it into the registry's snapshot (built-ins win duplicate keys); calls in progress keep their instance.
+When the host is down, remote providers answer `Unreachable` and the existing cooldown applies; the host is
+retried every 5 s.
+
+Step 5 adds `Load`/`Unload` for installs: the host then loads every extension version into a collectible load
+context and swaps its snapshot; if an old context will not unload it restarts itself and the API reconnects.
+
+| Setting | Where | Default (Docker image) |
+| --- | --- | --- |
+| `Extensions:HostSocket` | API | `/run/reelay/extension-host.sock`; empty = no extension host |
+| `Extensions:GatewaySocket` | API | `/run/reelay/gateway.sock` |
+| `Extensions:RefreshSeconds` | API | `30` |
+| `ExtensionHost:Socket`, `ExtensionHost:GatewaySocket` | host | as above |
+| `ExtensionHost:PluginDirectory` | host | `/plugins` |
 
 ### HTTP gateway
 
@@ -216,8 +231,9 @@ but they can move into a third container with network yet no database, secrets o
   `InstalledExtension.Sha256`; a mismatch disables the extension.
 * **Rotation**: an index signed by the current key announces `nextKey`; once an index signed by that key
   arrives it is pinned. A lost or leaked key means removing and re-adding the repository.
-* **Sideloading** (`/plugins`) is unsigned, off unless `Extensions:AllowSideloading=true`, and runs in the
-  sandbox as well.
+* **Sideloading** (`/plugins`) is unsigned and runs in the sandbox as well. Until repositories exist (step 5) it
+  is the only source and on whenever the folder has assemblies; from step 5 it is off unless
+  `Extensions:AllowSideloading=true`.
 
 ## Host side
 
@@ -275,9 +291,9 @@ The Providers tab stays where providers are enabled, ordered and configured, plu
 
 | # | Step | Needs |
 | --- | --- | --- |
-| 1 | Contract: `AssemblyVersion` + `ProviderAbi`, ABI check in the loader, `IProviderHttp.ImpersonationTarget` | — |
-| 2 | `StreamSanitizer`, no-local-network rule in `ProviderHttp`/curl-impersonate | — |
-| 3 | Extension host process, gRPC channel, `RemoteProvider`, proxied `IProviderHttp`, sidecar container | 1 |
+| 1 | Contract: `AssemblyVersion` + `ProviderAbi`, ABI check in the loader, `IProviderHttp.ImpersonationTarget` (done) | — |
+| 2 | `StreamSanitizer`, no-local-network rule in `ProviderHttp`/curl-impersonate (done) | — |
+| 3 | Extension host process, gRPC channel, `RemoteProvider`, proxied `IProviderHttp`, sidecar container (done) | 1 |
 | 4 | `reelay-extensions` repo, `extension.json`, signed CI publishing | 1 |
 | 5 | Repository client, installer, tables, API | 3, 4 |
 | 6 | Extensions UI | 5 |

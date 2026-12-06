@@ -4,6 +4,7 @@ using Reelay.Api.Hosting;
 using Reelay.Api.Security;
 using Reelay.Core;
 using Reelay.Core.Services;
+using Reelay.Extensions;
 using Reelay.Integrations;
 using Reelay.Providers;
 
@@ -17,6 +18,7 @@ builder.Services
     .AddReelayCore(builder.Configuration)
     .AddReelayProviders(builder.Configuration)
     .AddSingleton<IPublicNetworkGuard, DownloadNetworkGuard>()
+    .AddReelayExtensions(builder.Configuration)
     .AddReelayIntegrations(builder.Configuration)
     .AddReelayAuth(builder.Configuration)
     .AddReelayHttp(builder.Configuration)

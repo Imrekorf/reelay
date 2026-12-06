@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Reelay.Providers.Abstractions;
 
-namespace Reelay.Core.Providers;
+namespace Reelay.ExtensionHost;
 
 /// <summary>
 /// Loads provider plugins: every <c>*.dll</c> directly in the plugin directory and every sub-folder

@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Reelay.Core\Reelay.Core.csproj" />
+    <ProjectReference Include="..\Reelay.Extensions\Reelay.Extensions.csproj" />
     <ProjectReference Include="..\Reelay.Integrations\Reelay.Integrations.csproj" />
     <ProjectReference Include="..\Reelay.Providers\Reelay.Providers.csproj" />
     <ProjectReference Include="..\Reelay.Contracts\Reelay.Contracts.csproj" />

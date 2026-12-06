@@ -104,8 +104,9 @@ Rules:
 
 A plugin assembly references only `Reelay.Providers.Abstractions` and implements `IMediaProvider` directly
 (the base class lives in this assembly). Use `context.Http` for every request so headers, cookies and
-impersonation stay consistent, return `ResolveResult`s instead of throwing, and put the assembly into
-`Providers:PluginDirectory`.
+impersonation stay consistent, return `ResolveResult`s instead of throwing, and put the assembly into the
+extension host's plugin folder (`ExtensionHost:PluginDirectory`, `/plugins` in the `reelay-extension-host`
+container). Plugins run there, without network; `context.Http` sends through the API's gateway.
 
 The contract is versioned (`ProviderAbi.Current`, the assembly version of `Reelay.Providers.Abstractions`): a
 plugin loads when it was built against the same major and an equal or lower minor version; otherwise it is skipped

@@ -23,9 +23,33 @@ services:
     volumes:
       - ${REELAY_DATA:-./data/reelay}:/data                # database, key file, config.ini
       - ${MEDIA_ROOT:-./media}:/media:rw                   # same folder Jellyfin/Radarr/Sonarr use
-      - ${REELAY_PLUGINS:-./data/reelay/plugins}:/plugins:ro
+      - ${REELAY_RUN:-./data/reelay/run}:/run/reelay       # sockets shared with reelay-extension-host
     ports:
       - "${REELAY_API_PORT:-5020}:8080"
+
+  # Sandbox for extension providers (third-party code): no network, read-only, no capabilities. It reaches the
+  # internet only through the API's gateway socket, which blocks the local network. See docs/extensions.md.
+  reelay-extension-host:
+    build:
+      context: .
+      target: extension-host
+    container_name: reelay-extension-host
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    tmpfs:
+      - /tmp
+    environment:
+      TZ: ${TIMEZONE:-UTC}
+    volumes:
+      - ${REELAY_RUN:-./data/reelay/run}:/run/reelay       # its own socket + the API's gateway socket
+      - ${REELAY_PLUGINS:-./data/reelay/plugins}:/plugins:ro
 
   reelay-web:
     build:

@@ -1,0 +1,37 @@
+using Grpc.Core;
+using Microsoft.Extensions.Logging;
+using Reelay.Core.Security;
+using Reelay.Extensions.Protocol;
+using Reelay.Providers.Abstractions;
+
+namespace Reelay.Extensions;
+
+/// <summary>
+/// The extension host's way to the network: requests of a running provider call are checked and sent through the
+/// API's <see cref="IProviderHttp"/> (browser headers, impersonation, local network blocked).
+/// </summary>
+internal sealed class GatewayService(IProviderHttp http, ActiveCalls calls, ILogger<GatewayService> logger) : Gateway.GatewayBase
+{
+    public override async Task<GatewayReply> Send(GatewayRequest request, ServerCallContext context)
+    {
+        if (calls.ProviderOf(request.CallId) is not { } providerKey)
+            return Refused("no provider call in progress with this id");
+        if (request.ToProviderRequest() is not { } providerRequest)
+            return Refused("not an http(s) URL, or an unreadable method");
+        if (Problem(providerRequest) is { } problem)
+        {
+            logger.LogWarning("{Provider}: gateway request to {Host} refused: {Problem}", providerKey, providerRequest.Url.Host, problem);
+            return Refused(problem);
+        }
+
+        var response = await http.SendAsync(providerRequest, context.CancellationToken).ConfigureAwait(false);
+        return response.ToGatewayReply();
+    }
+
+    private static string? Problem(ProviderHttpRequest request) =>
+        HttpHeaderRules.Problem(request.Headers)
+        ?? (HttpHeaderRules.IsToken(request.Destination) ? null : "invalid destination")
+        ?? (request.ContentType is null || HttpHeaderRules.IsValidValue(request.ContentType) ? null : "invalid content type");
+
+    private static GatewayReply Refused(string reason) => new() { Error = $"gateway refused the request: {reason}" };
+}

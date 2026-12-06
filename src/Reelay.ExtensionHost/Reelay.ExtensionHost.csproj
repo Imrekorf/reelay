@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Reelay.Extensions.Protocol\Reelay.Extensions.Protocol.csproj" />
+    <ProjectReference Include="..\Reelay.Providers.Abstractions\Reelay.Providers.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Reelay.Extensions.Tests" />
+  </ItemGroup>
+
+</Project>
