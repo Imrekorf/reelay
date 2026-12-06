@@ -32,7 +32,10 @@ internal sealed class Sandbox : IAsyncDisposable
     public Protocol.ExtensionHost.ExtensionHostClient Client { get; }
     public Gateway.GatewayClient Gateway { get; }
 
-    public static async Task<Sandbox> StartAsync(params IMediaProvider[] providers)
+    public static Task<Sandbox> StartAsync(params IMediaProvider[] providers) => StartAsync(null, providers);
+
+    /// <param name="extensionsDirectory">The host's ExtensionHost:ExtensionsDirectory (installed extensions).</param>
+    public static async Task<Sandbox> StartAsync(string? extensionsDirectory, params IMediaProvider[] providers)
     {
         var directory = Directory.CreateTempSubdirectory("rx-");
         var (hostSocket, gatewaySocket) = (SocketPath(directory, "host"), SocketPath(directory, "gateway"));
@@ -43,7 +46,8 @@ internal sealed class Sandbox : IAsyncDisposable
         await gateway.StartAsync(CancellationToken.None);
 
         var host = ExtensionHostApp.Build(
-            [$"--ExtensionHost:Socket={hostSocket}", $"--ExtensionHost:GatewaySocket={gatewaySocket}", "--Logging:LogLevel:Default=Warning"],
+            [$"--ExtensionHost:Socket={hostSocket}", $"--ExtensionHost:GatewaySocket={gatewaySocket}", "--Logging:LogLevel:Default=Warning",
+                $"--ExtensionHost:ExtensionsDirectory={extensionsDirectory}"],
             services =>
             {
                 foreach (var provider in providers)

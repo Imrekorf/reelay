@@ -200,3 +200,63 @@ public class ApiKey
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? LastUsedAt { get; set; }
 }
+
+/// <summary>An extension repository with its pinned signing key and the last index that passed every check.</summary>
+public class ExtensionRepository
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>Folder URL that index.json, its signature and the packages are relative to.</summary>
+    public string BaseUrl { get; set; } = string.Empty;
+
+    /// <summary>The URL the admin entered (a GitHub repository or an index.json URL).</summary>
+    public string SourceUrl { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+    public string PublicKeyPem { get; set; } = string.Empty;
+    public string KeyId { get; set; } = string.Empty;
+
+    /// <summary>Key id the current index announced as its successor (key rotation).</summary>
+    public string? NextKeyId { get; set; }
+
+    /// <summary>Encrypted GitHub token for a private repository.</summary>
+    public string? AccessToken { get; set; }
+
+    public long LastSequence { get; set; }
+
+    /// <summary>The verified index.json.</summary>
+    public string IndexJson { get; set; } = string.Empty;
+
+    public DateTimeOffset AddedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? LastFetchedAt { get; set; }
+    public string? LastError { get; set; }
+}
+
+/// <summary>An installed extension version, unpacked in <c>{Extensions:Directory}/{Id}/{Version}/</c>.</summary>
+public class InstalledExtension
+{
+    /// <summary>The extension id from the index; one installed version per id.</summary>
+    public string Id { get; set; } = string.Empty;
+
+    public Guid RepositoryId { get; set; }
+    public ExtensionRepository? Repository { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Version { get; set; } = string.Empty;
+
+    /// <summary>Entry assembly inside the folder.</summary>
+    public string Assembly { get; set; } = string.Empty;
+
+    /// <summary>Hex SHA-256 of the signed package.</summary>
+    public string PackageSha256 { get; set; } = string.Empty;
+
+    /// <summary>Hash of the unpacked folder, checked before the extension host loads it.</summary>
+    public string ContentSha256 { get; set; } = string.Empty;
+
+    /// <summary>Host patterns the providers may reach (example.to, *.example.to, *).</summary>
+    public List<string> Hosts { get; set; } = [];
+
+    /// <summary>Provider keys the index declares; the extension host may only register these for this extension.</summary>
+    public List<string> ProviderKeys { get; set; } = [];
+
+    public DateTimeOffset InstalledAt { get; set; } = DateTimeOffset.UtcNow;
+}

@@ -18,7 +18,7 @@ builder.Services
     .AddReelayCore(builder.Configuration)
     .AddReelayProviders(builder.Configuration)
     .AddSingleton<IPublicNetworkGuard, DownloadNetworkGuard>()
-    .AddReelayExtensions(builder.Configuration)
+    .AddReelayExtensions(builder.Configuration, Path.Combine(bootstrap.DataDirectory, "extensions"))
     .AddReelayIntegrations(builder.Configuration)
     .AddReelayAuth(builder.Configuration)
     .AddReelayHttp(builder.Configuration)

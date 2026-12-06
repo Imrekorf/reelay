@@ -180,8 +180,9 @@ classDiagram
 - **Implementations:** one file per site in [Providers/](../src/Reelay.Providers/Providers/). See the
   table in [the Providers README](../src/Reelay.Providers/README.md) for how each one works.
 - **Discovery:** every class implementing the contract is found automatically
-  ([ProviderRegistry.cs](../src/Reelay.Core/Providers/ProviderRegistry.cs)). Extra providers are DLLs
-  that run in the extension host sandbox ([PluginLoader.cs](../src/Reelay.ExtensionHost/PluginLoader.cs),
+  ([ProviderRegistry.cs](../src/Reelay.Core/Providers/ProviderRegistry.cs)). Extra providers come from
+  extensions installed from signed repositories ([Installing/](../src/Reelay.Extensions/Installing/)) and run in the
+  extension host sandbox ([PluginLoader.cs](../src/Reelay.ExtensionHost/PluginLoader.cs),
   [RemoteProvider.cs](../src/Reelay.Extensions/RemoteProvider.cs), [extensions.md](extensions.md)).
 - **Settings:** each provider's URL and extra settings are editable on the Settings → Providers page,
   because these sites move domains often.

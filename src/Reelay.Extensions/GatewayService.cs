@@ -7,20 +7,20 @@ using Reelay.Providers.Abstractions;
 namespace Reelay.Extensions;
 
 /// <summary>
-/// The extension host's way to the network: requests of a running provider call are checked and sent through the
+/// The extension host's way to the network: requests of a running provider call are checked (host allowlist, headers) and sent through the
 /// API's <see cref="IProviderHttp"/> (browser headers, impersonation, local network blocked).
 /// </summary>
 internal sealed class GatewayService(IProviderHttp http, ActiveCalls calls, ILogger<GatewayService> logger) : Gateway.GatewayBase
 {
     public override async Task<GatewayReply> Send(GatewayRequest request, ServerCallContext context)
     {
-        if (calls.ProviderOf(request.CallId) is not { } providerKey)
+        if (calls.Get(request.CallId) is not { } call)
             return Refused("no provider call in progress with this id");
         if (request.ToProviderRequest() is not { } providerRequest)
             return Refused("not an http(s) URL, or an unreadable method");
-        if (Problem(providerRequest) is { } problem)
+        if (Problem(providerRequest, call) is { } problem)
         {
-            logger.LogWarning("{Provider}: gateway request to {Host} refused: {Problem}", providerKey, providerRequest.Url.Host, problem);
+            logger.LogWarning("{Provider}: gateway request to {Host} refused: {Problem}", call.ProviderKey, providerRequest.Url.Host, problem);
             return Refused(problem);
         }
 
@@ -28,8 +28,9 @@ internal sealed class GatewayService(IProviderHttp http, ActiveCalls calls, ILog
         return response.ToGatewayReply();
     }
 
-    private static string? Problem(ProviderHttpRequest request) =>
-        HttpHeaderRules.Problem(request.Headers)
+    private static string? Problem(ProviderHttpRequest request, ActiveCalls.Call call) =>
+        (call.Allows(request.Url.Host) ? null : $"{request.Url.Host} is not among the hosts the extension may reach")
+        ?? HttpHeaderRules.Problem(request.Headers)
         ?? (HttpHeaderRules.IsToken(request.Destination) ? null : "invalid destination")
         ?? (request.ContentType is null || HttpHeaderRules.IsValidValue(request.ContentType) ? null : "invalid content type");
 

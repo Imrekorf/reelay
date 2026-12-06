@@ -161,6 +161,25 @@ public sealed class ApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Extensions_are_admin_only_and_report_problems_as_400()
+    {
+        var user = _factory.ClientWithKey(await _factory.CreateApiKeyAsync("User"));
+        var admin = _factory.ClientWithKey(await _factory.CreateApiKeyAsync("Admin"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await user.GetAsync("/api/extensions/repositories")).StatusCode);
+        Assert.Empty((await admin.GetFromJsonAsync<List<ExtensionRepositoryDto>>("/api/extensions/repositories", Json))!);
+        Assert.Empty((await admin.GetFromJsonAsync<List<InstalledExtensionDto>>("/api/extensions/installed", Json))!);
+
+        var preview = await admin.PostAsJsonAsync("/api/extensions/repositories/preview", new AddExtensionRepositoryDto("http://github.com/a/b"), Json);
+        var install = await admin.PostAsync("/api/extensions/nope/install", null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, preview.StatusCode);
+        Assert.Contains("https", (await preview.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, install.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync("/api/extensions/nope/update", null)).StatusCode);
+    }
+
+    [Fact]
     public async Task Request_source_is_web_only_with_the_client_header()
     {
         var details = new RequestDetailsDto(

@@ -15,7 +15,15 @@ internal sealed class ExtensionHostService(LoadedProviders providers, Gateway.Ga
     private readonly ILogger _logger = loggerFactory.CreateLogger<ExtensionHostService>();
 
     public override Task<ListProvidersReply> ListProviders(ListProvidersRequest request, ServerCallContext context) =>
-        Task.FromResult(new ListProvidersReply { Providers = { providers.All.Select(p => p.Descriptor.ToInfo()) } });
+        Task.FromResult(CurrentProviders());
+
+    public override Task<ListProvidersReply> SetExtensions(SetExtensionsRequest request, ServerCallContext context)
+    {
+        providers.SetExtensions(request.Extensions);
+        return Task.FromResult(CurrentProviders());
+    }
+
+    private ListProvidersReply CurrentProviders() => new() { Providers = { providers.All }, Extensions = { providers.Extensions } };
 
     public override Task<AvailabilityReply> CheckAvailability(ProviderCall call, ServerCallContext context) =>
         RunAsync(call, context,

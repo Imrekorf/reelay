@@ -1,6 +1,6 @@
 # Reelay — provider extensions
 
-Status: steps 1–3 of the [rollout](#rollout) are implemented.
+Status: steps 1–5 of the [rollout](#rollout) are implemented.
 
 Providers move out of the Reelay codebase into **extensions** that are installed from an **extension
 repository** (a GitHub repo), much like Mihon's extension repos. Each extension can be installed, updated and
@@ -24,8 +24,8 @@ repository index is **signed**.
 * `Reelay.Providers.Abstractions` is the contract (`IMediaProvider`, `IProviderHttp`, models).
 * The built-in providers depend only on the abstractions plus helpers in `Reelay.Providers`
   (`EmbedProviderBase`, `Support/*`), never on the host's HTTP internals.
-* [PluginLoader.cs](../src/Reelay.Core/Providers/PluginLoader.cs) loads DLLs from `Providers:PluginDirectory`
-  into isolated, non-collectible `AssemblyLoadContext`s, once per process.
+* [PluginLoader.cs](../src/Reelay.ExtensionHost/PluginLoader.cs) loads sideloaded DLLs into non-collectible
+  `AssemblyLoadContext`s once per process, and installed extensions into collectible ones.
 * Provider state (`ProviderState`), settings (`Providers:{key}:*`) and attempts are keyed by provider key.
 
 ## Overview
@@ -176,8 +176,11 @@ swaps it into the registry's snapshot (built-ins win duplicate keys); calls in p
 When the host is down, remote providers answer `Unreachable` and the existing cooldown applies; the host is
 retried every 5 s.
 
-Step 5 adds `Load`/`Unload` for installs: the host then loads every extension version into a collectible load
-context and swaps its snapshot; if an old context will not unload it restarts itself and the API reconnects.
+Installed extensions reach the host through `SetExtensions` (the full list of `{id, version, assembly}`): the
+host keeps versions it already has, loads new ones into a collectible load context each, swaps its snapshot and
+unloads the rest. The host reports per extension whether it loaded (`ListProvidersReply.extensions`), so the
+connector notices a restarted host (it has nothing loaded) and sends the list again. Every provider says which
+extension it came from; the API registers it only under a key that extension's index declared.
 
 | Setting | Where | Default (Docker image) |
 | --- | --- | --- |
@@ -185,6 +188,9 @@ context and swaps its snapshot; if an old context will not unload it restarts it
 | `Extensions:GatewaySocket` | API | `/run/reelay/gateway.sock` |
 | `Extensions:RefreshSeconds` | API | `30` |
 | `ExtensionHost:Socket`, `ExtensionHost:GatewaySocket` | host | as above |
+| `Extensions:Directory` | API | `/data/extensions`; empty = `{App:DataDirectory}/extensions` |
+| `Extensions:AllowSideloading` | API | `false` |
+| `ExtensionHost:ExtensionsDirectory` | host | `/extensions` (the API's `/data/extensions`, read-only) |
 | `ExtensionHost:PluginDirectory` | host | `/plugins` |
 
 ### HTTP gateway
@@ -192,7 +198,9 @@ context and swaps its snapshot; if an old context will not unload it restarts it
 All provider HTTP already goes through `IProviderHttp`; in the sandbox it is a proxy to the API, which applies:
 
 * **Host allowlist per extension**: the `hosts` from `extension.json` plus the hosts of URL settings the admin
-  set. Shown before install; new hosts in an update are shown as a permission change.
+  set, checked per call (`ActiveCalls`). Shown before install; new hosts in an update are shown as a permission
+  change (`NewHosts`). Redirects are followed by `ProviderHttp` and are not checked against the allowlist (the
+  local-network rule still applies to every hop). Sideloaded providers may reach any public host.
 * **No local network**: loopback, private, link-local, CGNAT, multicast and unspecified addresses are refused,
   checked on the resolved address of every connection (`SocketsHttpHandler.ConnectCallback`), so redirects and
   DNS rebinding do not get around it. The same check applies to curl-impersonate and to the stream URLs
@@ -220,20 +228,25 @@ but they can move into a third container with network yet no database, secrets o
 * **Algorithm**: ECDSA P-256 with SHA-256 (built into .NET and openssl; no extra dependency).
 * **Signed**: `index.json` (covers all package hashes) and every package (`.zip.sig`, for re-verification
   without the index).
-* **Key pinning**: adding a repository fetches `publicKey.pem` and shows its fingerprint; the admin confirms
-  and the key is pinned. Repositories from config (`Extensions:DefaultRepositories:N:Url`, `…:KeyFingerprint`)
-  are pinned without a prompt.
+* **Key pinning**: adding a repository is two calls: the preview fetches `publicKey.pem` and the index, checks
+  them and shows the key id; adding sends that key id back and pins the key only if it is still the same.
+  Repositories from config (`Extensions:DefaultRepositories:N:Url`, `…:KeyFingerprint`, step 7) are pinned
+  without a prompt.
 * **Index checks**: signature valid, `keyId` matches the pinned key, `sequence` ≥ the last accepted one
   (rollback protection). A refused index leaves the last good one in use and shows the error on the repo.
 * **Install checks**: package SHA-256 matches the signed index and its own signature verifies. Verification
   happens in the API before any file reaches the sandbox.
-* **At rest**: each time the extension host starts, installed folders are re-hashed against
-  `InstalledExtension.Sha256`; a mismatch disables the extension.
-* **Rotation**: an index signed by the current key announces `nextKey`; once an index signed by that key
-  arrives it is pinned. A lost or leaked key means removing and re-adding the repository.
-* **Sideloading** (`/plugins`) is unsigned and runs in the sandbox as well. Until repositories exist (step 5) it
-  is the only source and on whenever the folder has assemblies; from step 5 it is off unless
-  `Extensions:AllowSideloading=true`.
+* **At rest**: once per API process each installed folder is hashed (paths and contents) and compared with
+  `InstalledExtension.ContentSha256`, taken at install; a mismatch keeps the extension from the host until it
+  is installed again. The host mounts the folder read-only, so only the API can write it.
+* **Rotation**: an index signed by the current key announces `nextKey` (a key id); once an index signed by that
+  key arrives (its `publicKey.pem` must have that id) it is pinned. A lost or leaked key means removing and
+  re-adding the repository.
+* **Private repositories**: a GitHub repository can be added with an access token (fine-grained, Contents
+  read-only), stored encrypted. Reelay then reads files through the GitHub API (`api.github.com/repos/…/contents`)
+  and sends the token nowhere else. `PUT api/extensions/repositories/{id}/token` replaces an expired one.
+* **Sideloading** (`/plugins`) is unsigned and runs in the sandbox as well; the API ignores those providers
+  unless `Extensions:AllowSideloading=true`.
 
 ## Host side
 
@@ -241,18 +254,25 @@ but they can move into a third container with network yet no database, secrets o
 
 | Table | Columns |
 | --- | --- |
-| `ExtensionRepository` | `Id`, `IndexUrl`, `Name`, `PublicKey`, `LastSequence`, `LastFetchedAt`, `LastError` |
-| `InstalledExtension` | `Id`, `RepositoryId`, `Version`, `Sha256`, `Path`, `Hosts`, `InstalledAt`, `AutoUpdate` |
+| `ExtensionRepository` | `Id`, `BaseUrl`, `SourceUrl`, `Name`, `PublicKeyPem`, `KeyId`, `NextKeyId`, `AccessToken` (encrypted), `LastSequence`, `IndexJson` (last verified), `AddedAt`, `LastFetchedAt`, `LastError` |
+| `InstalledExtension` | `Id` (extension id), `RepositoryId`, `Name`, `Version`, `Assembly`, `PackageSha256`, `ContentSha256`, `Hosts`, `ProviderKeys`, `InstalledAt` |
+
+`AutoUpdate` comes with the update service (step 8).
 
 Enabled state stays in `ProviderState`: installing adds providers, enabling them is separate.
 
-### Services (`Reelay.Core/Extensions/`)
+### Services (`Reelay.Extensions`)
 
-* `RepositoryClient`: accepts a GitHub URL (`github.com/owner/repo` →
-  `raw.githubusercontent.com/owner/repo/repo/index.json`) or an `index.json` URL; fetches, verifies and caches.
-* `ExtensionInstaller`: download → hash + signature → unpack to a staging folder (zip-slip checked) →
-  atomic rename to `/data/extensions/{id}/{version}/` → tell the host to load → record → delete the old
-  version.
+* `RepositorySource`: a GitHub URL (`github.com/owner/repo` → `raw.githubusercontent.com/owner/repo/repo/`)
+  or an https `index.json` URL. `RepositoryClient` downloads with size limits through an HttpClient that refuses
+  the local network. `IndexVerifier` checks signature, key id, sequence and every field of the index.
+* `ExtensionRepositoryService`: preview, add (pin), refresh (rotation, replay check), token, remove.
+* `ExtensionInstaller`: download → SHA-256 against the index + package signature → unpack to a staging folder
+  (zip slip, entry count and size capped, files 0644) → check `extension.json` → move to
+  `/data/extensions/{id}/{version}/` → record → `SetExtensions` → delete the old version. Provider keys of
+  another installed extension are refused; a built-in provider with the same key wins until the cutover (step 7).
+* `ExtensionCatalog`: what the repositories offer (installed, update, compatible, new hosts) and what is
+  installed (loaded or why not).
 * `ExtensionUpdateService` (`BackgroundService`): every `Extensions:UpdateCheckHours` (default 6) refreshes
   repositories, flags updates, installs the ones with auto-update on.
 * `ProviderRegistry`: immutable snapshot swapped on install/update/uninstall; `RegisteredProvider` carries
@@ -261,13 +281,17 @@ Enabled state stays in `ProviderState`: installing adds providers, enabling them
 ### API (admin role)
 
 ```
-GET    api/extensions/repositories        POST (url)   DELETE {id}
-GET    api/extensions/available           merged index with installed/update/incompatible flags
-GET    api/extensions/installed
-POST   api/extensions/{id}/install        latest compatible version
+GET    api/extensions/repositories
+POST   api/extensions/repositories/preview      { url, accessToken? } → name, keyId
+POST   api/extensions/repositories              { url, accessToken?, keyId }
+POST   api/extensions/repositories/{id}/refresh
+PUT    api/extensions/repositories/{id}/token   { accessToken }
+DELETE api/extensions/repositories/{id}         only when none of its extensions is installed
+GET    api/extensions/available                 merged index with installed/update/compatible/new hosts
+GET    api/extensions/installed                 with load state
+POST   api/extensions/{id}/install              latest version (also reinstalls changed files)
 POST   api/extensions/{id}/update
 DELETE api/extensions/{id}
-PATCH  api/extensions/{id}                { autoUpdate }
 ```
 
 ### Web UI — Settings → Extensions
@@ -294,8 +318,8 @@ The Providers tab stays where providers are enabled, ordered and configured, plu
 | 1 | Contract: `AssemblyVersion` + `ProviderAbi`, ABI check in the loader, `IProviderHttp.ImpersonationTarget` (done) | — |
 | 2 | `StreamSanitizer`, no-local-network rule in `ProviderHttp`/curl-impersonate (done) | — |
 | 3 | Extension host process, gRPC channel, `RemoteProvider`, proxied `IProviderHttp`, sidecar container (done) | 1 |
-| 4 | `reelay-extensions` repo, `extension.json`, signed CI publishing | 1 |
-| 5 | Repository client, installer, tables, API | 3, 4 |
+| 4 | `reelay-extensions` repo, `extension.json`, signed CI publishing (done) | 1 |
+| 5 | Repository client, installer, tables, API (done) | 3, 4 |
 | 6 | Extensions UI | 5 |
 | 7 | Cutover: remove built-ins, seed default repository | 5 |
 | 8 | Update service | 5 |

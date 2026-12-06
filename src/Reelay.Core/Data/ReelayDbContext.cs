@@ -17,6 +17,8 @@ public class ReelayDbContext(DbContextOptions<ReelayDbContext> options) : DbCont
     public DbSet<MediaSourceCacheEntry> SourceCache => Set<MediaSourceCacheEntry>();
     public DbSet<Setting> Settings => Set<Setting>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+    public DbSet<ExtensionRepository> ExtensionRepositories => Set<ExtensionRepository>();
+    public DbSet<InstalledExtension> InstalledExtensions => Set<InstalledExtension>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -31,6 +33,8 @@ public class ReelayDbContext(DbContextOptions<ReelayDbContext> options) : DbCont
             (x, y) => x!.SequenceEqual(y!),
             v => v.Aggregate(0, (h, s) => HashCode.Combine(h, s.GetHashCode())),
             v => v.ToList());
+        var csvConversion = new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<List<string>, string>(
+            v => string.Join(',', v), v => v.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList());
 
         b.Entity<MediaRequest>(e =>
         {
@@ -93,6 +97,31 @@ public class ReelayDbContext(DbContextOptions<ReelayDbContext> options) : DbCont
         {
             e.ToTable("ApiKeys");
             e.HasIndex(x => x.KeyHash).IsUnique();
+        });
+
+        b.Entity<ExtensionRepository>(e =>
+        {
+            e.ToTable("ExtensionRepositories");
+            e.Property(x => x.BaseUrl).HasMaxLength(2000);
+            e.Property(x => x.SourceUrl).HasMaxLength(2000);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.KeyId).HasMaxLength(100);
+            e.Property(x => x.NextKeyId).HasMaxLength(100);
+            e.Property(x => x.LastError).HasMaxLength(1000);
+            e.HasIndex(x => x.BaseUrl).IsUnique();
+        });
+
+        b.Entity<InstalledExtension>(e =>
+        {
+            e.ToTable("InstalledExtensions");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasMaxLength(100);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Version).HasMaxLength(100);
+            e.Property(x => x.Assembly).HasMaxLength(200);
+            e.Property(x => x.Hosts).HasConversion(csvConversion).Metadata.SetValueComparer(csv);
+            e.Property(x => x.ProviderKeys).HasConversion(csvConversion).Metadata.SetValueComparer(csv);
+            e.HasOne(x => x.Repository).WithMany().HasForeignKey(x => x.RepositoryId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

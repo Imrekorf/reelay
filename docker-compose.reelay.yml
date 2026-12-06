@@ -49,7 +49,8 @@ services:
       TZ: ${TIMEZONE:-UTC}
     volumes:
       - ${REELAY_RUN:-./data/reelay/run}:/run/reelay       # its own socket + the API's gateway socket
-      - ${REELAY_PLUGINS:-./data/reelay/plugins}:/plugins:ro
+      - ${REELAY_DATA:-./data/reelay}/extensions:/extensions:ro  # installed by the API (/data/extensions there)
+      - ${REELAY_PLUGINS:-./data/reelay/plugins}:/plugins:ro          # sideloaded; needs Extensions__AllowSideloading on the API
 
   reelay-web:
     build:

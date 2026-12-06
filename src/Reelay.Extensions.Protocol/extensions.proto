@@ -8,6 +8,8 @@ option csharp_namespace = "Reelay.Extensions.Protocol";
 // Served by the extension host, called by the API.
 service ExtensionHost {
   rpc ListProviders (ListProvidersRequest) returns (ListProvidersReply);
+  // Makes the installed extensions exactly these (loads new versions, unloads the rest); answers like ListProviders.
+  rpc SetExtensions (SetExtensionsRequest) returns (ListProvidersReply);
   rpc CheckAvailability (ProviderCall) returns (AvailabilityReply);
   rpc Resolve (ProviderCall) returns (ResolveReply);
 }
@@ -22,6 +24,26 @@ message ListProvidersRequest {}
 
 message ListProvidersReply {
   repeated ProviderInfo providers = 1;
+  // The extensions last set with SetExtensions, loaded or not.
+  repeated ExtensionStatus extensions = 2;
+}
+
+// An installed extension: the folder {id}/{version} under the host's extensions directory, entry assembly in it.
+message ExtensionRef {
+  string id = 1;
+  string version = 2;
+  string assembly = 3;
+}
+
+message SetExtensionsRequest {
+  repeated ExtensionRef extensions = 1;
+}
+
+message ExtensionStatus {
+  string id = 1;
+  string version = 2;
+  // Why the extension is not loaded; unset when it is.
+  optional string error = 3;
 }
 
 message ProviderInfo {
@@ -31,6 +53,8 @@ message ProviderInfo {
   bool supports_tv = 4;
   bool enabled_by_default = 5;
   repeated ProviderSetting settings = 6;
+  // The extension that brings this provider; empty for sideloaded providers.
+  string extension_id = 7;
 }
 
 message ProviderSetting {
