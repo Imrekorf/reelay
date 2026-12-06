@@ -180,6 +180,37 @@ public sealed class ApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Web_client_reaches_every_extension_endpoint()
+    {
+        var api = new Reelay.Client.ReelayApiClient(_factory.ClientWithKey(await _factory.CreateApiKeyAsync("Admin")));
+        var repository = Guid.NewGuid();
+
+        Assert.Empty(await api.GetExtensionRepositoriesAsync());
+        Assert.Empty(await api.GetAvailableExtensionsAsync());
+        Assert.Empty(await api.GetInstalledExtensionsAsync());
+        var statuses = new[]
+        {
+            await StatusOf(api.PreviewExtensionRepositoryAsync(new AddExtensionRepositoryDto("http://github.com/a/b"))),
+            await StatusOf(api.AddExtensionRepositoryAsync(new AddExtensionRepositoryDto("https://github.com/a/b"))),
+            await StatusOf(api.RefreshExtensionRepositoryAsync(repository)),
+            await StatusOf(api.SetExtensionRepositoryTokenAsync(repository, "token")),
+            await StatusOf(api.RemoveExtensionRepositoryAsync(repository)),
+            await StatusOf(api.InstallExtensionAsync("nope")),
+            await StatusOf(api.UpdateExtensionAsync("nope")),
+            await StatusOf(api.UninstallExtensionAsync("nope")),
+        };
+
+        // Problems the services report (400) or unknown ids (404): never 405, i.e. every route exists.
+        Assert.All(statuses, s => Assert.Contains(s, new[] { 400, 404 }));
+    }
+
+    private static async Task<int> StatusOf(Task call)
+    {
+        var ex = await Assert.ThrowsAsync<Reelay.Client.ReelayApiException>(() => call);
+        return ex.Status;
+    }
+
+    [Fact]
     public async Task Request_source_is_web_only_with_the_client_header()
     {
         var details = new RequestDetailsDto(

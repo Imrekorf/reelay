@@ -1,6 +1,6 @@
 # Reelay — provider extensions
 
-Status: steps 1–5 of the [rollout](#rollout) are implemented.
+Status: steps 1–6 of the [rollout](#rollout) are implemented.
 
 Providers move out of the Reelay codebase into **extensions** that are installed from an **extension
 repository** (a GitHub repo), much like Mihon's extension repos. Each extension can be installed, updated and
@@ -309,11 +309,24 @@ DELETE api/extensions/{id}
 
 ### Web UI — Settings → Extensions
 
-* **Repositories**: list, add by URL, key fingerprint confirmation.
-* **Available**: icon, name, version, movies/TV, hosts, Install.
-* **Installed**: version, "update to x.y" (with new hosts highlighted), auto-update, Uninstall.
+[ExtensionsTab.razor](../src/Reelay.Web/Components/Pages/Settings/ExtensionsTab.razor), admin only:
 
-The Providers tab stays where providers are enabled, ordered and configured, plus "from extension X vN".
+* **Installed**: name, provider keys, version, hosts, load state (loaded, not loaded with the host's reason, or
+  no extension host). "Update to x.y" when a repository has a newer version; the hosts that version adds are
+  highlighted. A version that failed to load can be reinstalled. Uninstall asks for confirmation.
+* **Available**: what the repositories offer and is not installed: name, version, movies/TV, NSFW, the hosts it
+  may reach (`*` is flagged as "any host"), repository, changelog, Install. Versions built for a newer contract
+  cannot be installed.
+* **Repositories**: add by URL (optionally private, with a GitHub token) in two steps: **Check** shows the name,
+  extension count and the full key id; **Trust and add** pins exactly that key. Per repository: refresh, set or
+  remove the token, remove; the last fetch error is shown.
+
+The Providers tab stays where providers are enabled, ordered and configured; a provider from an installed
+extension says "from {extension} v{version}", a sideloaded one "Plugin". Until the cutover a built-in provider
+with the same key wins, and its card carries no extension label.
+
+Left for later: icons (a private repository's icons need its token, so the API would have to serve them) and the
+auto-update switch, which comes with the update service (step 8).
 
 ## Migration
 
@@ -333,7 +346,7 @@ The Providers tab stays where providers are enabled, ordered and configured, plu
 | 3 | Extension host process, gRPC channel, `RemoteProvider`, proxied `IProviderHttp`, sidecar container (done) | 1 |
 | 4 | `reelay-extensions` repo, `extension.json`, signed CI publishing (done) | 1 |
 | 5 | Repository client, installer, tables, API (done) | 3, 4 |
-| 6 | Extensions UI | 5 |
+| 6 | Extensions UI (done) | 5 |
 | 7 | Cutover: remove built-ins, seed default repository | 5 |
 | 8 | Update service | 5 |
 | 9 | Downloader container (optional) | — |

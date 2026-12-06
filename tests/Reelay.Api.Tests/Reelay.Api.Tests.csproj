@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Reelay.Api\Reelay.Api.csproj" />
+    <ProjectReference Include="..\..\src\Reelay.Client\Reelay.Client.csproj" />
   </ItemGroup>
 
 </Project>

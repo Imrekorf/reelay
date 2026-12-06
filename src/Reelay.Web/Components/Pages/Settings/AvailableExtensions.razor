@@ -1,0 +1,67 @@
+@inherits ReelayComponentBase
+
+<section class="panel">
+    <div class="panel-header"><h2>Available</h2></div>
+    @if (Offers.Count == 0)
+    {
+        <p class="muted pad">@(Available.Count == 0 ? "The repositories offer no extensions." : "Every extension is installed.")</p>
+    }
+    else
+    {
+        <div class="extension-grid">
+            @foreach (var e in Offers)
+            {
+                <article class="card" @key="(e.RepositoryId, e.Id)">
+                    <header class="card-header">
+                        <div>
+                            <h3>@e.Name</h3>
+                            <div class="muted small">
+                                <code>@e.Id</code> @e.Version
+                                @if (Supports(e, p => p.SupportsMovies)) { <span class="chip">Movies</span> }
+                                @if (Supports(e, p => p.SupportsTv)) { <span class="chip">TV</span> }
+                                @if (e.Nsfw) { <span class="chip chip-warn">NSFW</span> }
+                            </div>
+                        </div>
+                        <button class="btn btn-sm btn-primary" disabled="@(busy is not null || !e.IsCompatible)"
+                                title="@(e.IsCompatible ? null : "Built for a newer Reelay")" @onclick="() => InstallAsync(e)">
+                            @(busy == e.Id ? "Installing…" : "Install")
+                        </button>
+                    </header>
+                    <div class="small">
+                        <div class="muted">May reach</div>
+                        <HostList Hosts="e.Hosts" />
+                    </div>
+                    <div class="muted small">
+                        From @e.RepositoryName
+                        @if (!e.IsCompatible) { <span class="error-text">&nbsp;· needs a newer Reelay</span> }
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(e.Changelog))
+                    {
+                        <div class="muted small">@e.Changelog</div>
+                    }
+                </article>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<AvailableExtensionDto> Available { get; set; } = [];
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private string? busy;
+
+    // Installed extensions (and their updates) are listed under Installed.
+    private List<AvailableExtensionDto> Offers => Available.Where(e => e.InstalledVersion is null).ToList();
+
+    private static bool Supports(AvailableExtensionDto extension, Func<ExtensionProviderDto, bool> kind) => extension.Providers.Any(kind);
+
+    private async Task InstallAsync(AvailableExtensionDto extension)
+    {
+        busy = extension.Id;
+        var ok = await TryAsync(ct => Api.InstallExtensionAsync(extension.Id, ct),
+            $"{extension.Name} {extension.Version} installed; enable its providers under Providers");
+        busy = null;
+        if (ok) await OnChanged.InvokeAsync();
+    }
+}

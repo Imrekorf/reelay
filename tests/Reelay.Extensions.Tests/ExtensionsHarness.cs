@@ -77,7 +77,7 @@ internal sealed class ExtensionsHarness : IAsyncDisposable
         return harness;
     }
 
-    public async Task<T> WithAsync<T>(Func<IServiceProvider, Task<T>> action) where T : notnull
+    public async Task<T> WithAsync<T>(Func<IServiceProvider, Task<T>> action)
     {
         await using var scope = _services.CreateAsyncScope();
         return await action(scope.ServiceProvider);
@@ -88,7 +88,7 @@ internal sealed class ExtensionsHarness : IAsyncDisposable
             .AddAsync(new AddExtensionRepositoryDto(TestRepository.Url, KeyId: repository.KeyId), CancellationToken.None));
 
     public Task<ExtensionRepositoryDto?> RefreshAsync(Guid id) =>
-        WithAsync<ExtensionRepositoryDto?>(sp => sp.GetRequiredService<ExtensionRepositoryService>().RefreshAsync(id, CancellationToken.None)!);
+        WithAsync(sp => sp.GetRequiredService<ExtensionRepositoryService>().RefreshAsync(id, CancellationToken.None));
 
     public Task InstallAsync(string id) =>
         WithAsync(async sp =>

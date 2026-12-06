@@ -1,0 +1,48 @@
+@inherits ReelayComponentBase
+
+<ErrorAlert Error="error" OnRetry="LoadAsync" />
+
+@if (repositories is null || available is null || installed is null)
+{
+    @if (error is null)
+    {
+        <Loading />
+    }
+}
+else
+{
+    <p class="muted small">
+        Extensions add providers. They run in a sandbox and may only reach the hosts they list; installing one adds
+        its providers, which you enable and configure under Providers.
+    </p>
+    <div class="stack">
+        <InstalledExtensions Installed="installed" Available="available" OnChanged="LoadAsync" />
+        <AvailableExtensions Available="available" OnChanged="LoadAsync" />
+        <ExtensionRepositories Repositories="repositories" OnChanged="LoadAsync" />
+    </div>
+}
+
+@code {
+    private IReadOnlyList<ExtensionRepositoryDto>? repositories;
+    private IReadOnlyList<AvailableExtensionDto>? available;
+    private IReadOnlyList<InstalledExtensionDto>? installed;
+    private Exception? error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        var loads = (Repositories: Api.GetExtensionRepositoriesAsync(Aborted), Available: Api.GetAvailableExtensionsAsync(Aborted),
+            Installed: Api.GetInstalledExtensionsAsync(Aborted));
+        var ok = await TryAsync(async _ =>
+        {
+            await Task.WhenAll(loads.Repositories, loads.Available, loads.Installed);
+            return true;
+        }, ex => error = ex);
+        if (!ok) return;
+        repositories = loads.Repositories.Result.OrderBy(r => r.Name).ToList();
+        available = loads.Available.Result.OrderBy(e => e.Name).ToList();
+        installed = loads.Installed.Result.OrderBy(e => e.Name).ToList();
+    }
+}
