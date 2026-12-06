@@ -42,5 +42,11 @@ public sealed class ProviderHttpOptions
     /// <summary>Largest response body read (bytes); bigger bodies are truncated. Protects against accidental video downloads.</summary>
     public int MaxResponseBytes { get; set; } = 8 * 1024 * 1024;
 
+    /// <summary>
+    /// Let providers and downloads reach loopback, private and link-local addresses. Off: requests that would
+    /// reach the local network (router, Jellyfin, Keycloak…) are refused. Only for development against local test servers.
+    /// </summary>
+    public bool AllowPrivateNetworks { get; set; }
+
     internal string EffectiveUserAgent => string.IsNullOrWhiteSpace(UserAgent) ? DefaultUserAgent : UserAgent.Trim();
 }

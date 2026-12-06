@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
 using Reelay.Providers.Abstractions;
 
@@ -9,9 +11,13 @@ namespace Reelay.Providers.Http;
 /// <summary>
 /// Runs curl-impersonate as a process (argument list, no shell) to reproduce Chrome's TLS/HTTP2 fingerprint.
 /// Headers go to a temp file (<c>-D</c>), the body to another (<c>-o</c>), status and final URL to stdout (<c>-w</c>).
+/// Redirects are followed here, not by curl, so every hop is checked by <see cref="NetworkGuard"/> and pinned to
+/// the checked addresses (<c>--resolve</c>).
 /// </summary>
-internal sealed class CurlImpersonateClient(Func<ProviderHttpOptions> options, ILogger logger)
+internal sealed class CurlImpersonateClient(Func<ProviderHttpOptions> options, NetworkGuard network, ILogger logger)
 {
+    private const int MaxRedirects = 10;
+
     private int _missingBinaryLogged;
 
     /// <summary>Full path of the binary, or null when impersonation is off or the binary is missing (logged once).</summary>
@@ -27,10 +33,44 @@ internal sealed class CurlImpersonateClient(Func<ProviderHttpOptions> options, I
     public async Task<ProviderHttpResponse> SendAsync(
         string binary, ProviderHttpRequest request, IReadOnlyList<KeyValuePair<string, string>> headers, TimeSpan timeout, CancellationToken cancellationToken)
     {
+        var deadline = Stopwatch.StartNew();
+        for (var redirects = 0; ; redirects++)
+        {
+            var remaining = timeout - deadline.Elapsed;
+            if (remaining <= TimeSpan.Zero)
+                return Failed($"timeout after {timeout.TotalSeconds:0.#}s");
+
+            var response = await SendHopAsync(binary, request, headers, remaining, cancellationToken);
+            if (response.Error is not null || RedirectTarget(response, request.Url) is not { } next)
+                return response;
+            if (redirects == MaxRedirects)
+                return Failed($"more than {MaxRedirects} redirects");
+
+            if (!next.Host.Equals(request.Url.Host, StringComparison.OrdinalIgnoreCase))
+                headers = headers.Where(h => !h.Key.Equals("Cookie", StringComparison.OrdinalIgnoreCase)).ToList();
+            request = Redirected(request, next, response.StatusCode);
+        }
+    }
+
+    private async Task<ProviderHttpResponse> SendHopAsync(
+        string binary, ProviderHttpRequest request, IReadOnlyList<KeyValuePair<string, string>> headers, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        IPAddress[] addresses;
+        try
+        {
+            addresses = await network.AllowedAddressesAsync(request.Url.Host, cancellationToken);
+        }
+        catch (SocketException ex)
+        {
+            return Failed($"DNS: {ex.Message}");
+        }
+        if (addresses.Length == 0)
+            return Failed(NetworkGuard.BlockedMessage(request.Url.Host));
+
         using var files = new TempFiles();
         try
         {
-            var arguments = BuildArguments(binary, request, headers, timeout, files.Headers, files.Body);
+            var arguments = BuildArguments(binary, request, headers, timeout, addresses, files.Headers, files.Body);
             var (exitCode, stdout, stderr) = await RunAsync(binary, arguments, request.Body, cancellationToken);
             return exitCode == 0
                 ? await ReadResponseAsync(stdout, files, request.Url, cancellationToken)
@@ -43,7 +83,8 @@ internal sealed class CurlImpersonateClient(Func<ProviderHttpOptions> options, I
     }
 
     internal IReadOnlyList<string> BuildArguments(
-        string binary, ProviderHttpRequest request, IReadOnlyList<KeyValuePair<string, string>> headers, TimeSpan timeout, string headerFile, string bodyFile)
+        string binary, ProviderHttpRequest request, IReadOnlyList<KeyValuePair<string, string>> headers, TimeSpan timeout,
+        IReadOnlyList<IPAddress> addresses, string headerFile, string bodyFile)
     {
         var args = new List<string>();
         var target = CurlTarget(binary, options().ImpersonateTarget);
@@ -51,7 +92,9 @@ internal sealed class CurlImpersonateClient(Func<ProviderHttpOptions> options, I
         if (!IsWrapperScript(binary) && !string.IsNullOrWhiteSpace(target))
             args.AddRange(["--impersonate", target]);
 
-        args.AddRange(["--silent", "--show-error", "--location", "--max-redirs", "10", "--compressed"]);
+        args.AddRange(["--silent", "--show-error", "--compressed", "--proto", "=http,https"]);
+        if (request.Url.HostNameType == UriHostNameType.Dns && addresses.Count > 0)
+            args.AddRange(["--resolve", PinnedResolve(request.Url, addresses)]);
         args.AddRange(["--max-time", Math.Max(1, (int)Math.Ceiling(timeout.TotalSeconds)).ToString(CultureInfo.InvariantCulture)]);
         args.AddRange(["--request", request.Method.Method]);
         foreach (var (name, value) in headers.Where(h => !IsLeftToImpersonation(request, h.Key)))
@@ -85,6 +128,29 @@ internal sealed class CurlImpersonateClient(Func<ProviderHttpOptions> options, I
             .Select(version => int.TryParse(version, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : (int?)null)
             .Max();
         return newest is null ? target : target + newest.Value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    // host:port:addr1,[v6addr]: curl connects only to the addresses NetworkGuard checked (no second DNS lookup).
+    private static string PinnedResolve(Uri url, IReadOnlyList<IPAddress> addresses) =>
+        $"{url.IdnHost}:{url.Port}:{string.Join(',', addresses.Select(a => a.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{a}]" : a.ToString()))}";
+
+    private static Uri? RedirectTarget(ProviderHttpResponse response, Uri current) =>
+        (int)response.StatusCode is 301 or 302 or 303 or 307 or 308
+        && response.Headers.TryGetValue("Location", out var location)
+        && Uri.TryCreate(current, location, out var next)
+        && ProviderHttp.IsWebUrl(next)
+            ? next
+            : null;
+
+    // As curl --location does: 303 (except HEAD) and 301/302 after POST continue as GET without body.
+    private static ProviderHttpRequest Redirected(ProviderHttpRequest request, Uri next, HttpStatusCode status)
+    {
+        var becomesGet = status == HttpStatusCode.SeeOther
+            ? request.Method != HttpMethod.Head
+            : status is HttpStatusCode.MovedPermanently or HttpStatusCode.Found && request.Method == HttpMethod.Post;
+        return becomesGet
+            ? request with { Url = next, Method = HttpMethod.Get, Body = null, ContentType = null }
+            : request with { Url = next };
     }
 
     private static bool IsWrapperScript(string binary) => Path.GetFileName(binary).StartsWith("curl_", StringComparison.OrdinalIgnoreCase);

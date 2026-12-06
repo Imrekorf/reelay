@@ -48,6 +48,8 @@ public static class PluginLoader
                 foreach (var path in assemblies)
                 {
                     var assembly = context.LoadFromAssemblyPath(path);
+                    if (!IsCompatible(assembly, path, logger))
+                        continue;
                     foreach (var type in GetLoadableTypes(assembly, logger))
                     {
                         if (type is not { IsClass: true, IsAbstract: false } || !typeof(IMediaProvider).IsAssignableFrom(type))
@@ -71,6 +73,15 @@ public static class PluginLoader
         }
 
         return result;
+    }
+
+    private static bool IsCompatible(Assembly assembly, string path, ILogger logger)
+    {
+        if (ProviderAbi.BuiltAgainst(assembly) is not { } abi || ProviderAbi.IsCompatible(abi))
+            return true;
+        logger.LogError("Provider plugin {Path} needs provider contract {Abi}; this Reelay has {Current}. Update the plugin or Reelay",
+            path, abi.ToString(2), ProviderAbi.Current.ToString(2));
+        return false;
     }
 
     internal static bool IsShared(string assemblyName) =>

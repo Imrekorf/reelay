@@ -59,6 +59,7 @@ public sealed class TestHost : IAsyncDisposable
         services.AddSingleton<ILibraryImporter>(Importer);
         services.AddSingleton<IMetadataService>(Metadata);
         services.AddSingleton<IProviderHttp, FakeHttp>();
+        services.AddSingleton<IPublicNetworkGuard>(new FakeNetworkGuard());
         foreach (var p in providers)
             services.AddSingleton(p);
         Services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
@@ -219,9 +220,18 @@ public sealed class FakeMetadata : IMetadataService
     public Task<IReadOnlyList<SearchResultDto>> GetByGenreAsync(MediaKind kind, int genreId, int page, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<SearchResultDto>>([]);
 }
 
+/// <summary>Every host is public except those in <see cref="LocalHosts"/>.</summary>
+public sealed class FakeNetworkGuard(params string[] localHosts) : IPublicNetworkGuard
+{
+    public HashSet<string> LocalHosts { get; } = new(localHosts, StringComparer.OrdinalIgnoreCase);
+
+    public Task<bool> IsPublicHostAsync(string host, CancellationToken cancellationToken) => Task.FromResult(!LocalHosts.Contains(host));
+}
+
 public sealed class FakeHttp : IProviderHttp
 {
     public string UserAgent => "test";
+    public string? ImpersonationTarget => null;
     public Task<ProviderHttpResponse> SendAsync(ProviderHttpRequest request, CancellationToken cancellationToken) =>
         Task.FromResult(new ProviderHttpResponse { StatusCode = HttpStatusCode.NotFound });
 }

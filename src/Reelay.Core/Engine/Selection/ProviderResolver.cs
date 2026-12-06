@@ -8,8 +8,10 @@ namespace Reelay.Core.Engine.Selection;
 
 public sealed record TimedResolve(string ProviderKey, ResolveResult Result, long DurationMs, bool Cancelled);
 
-/// <summary>Calls one provider with a timeout. Never throws: exceptions become Error, timeouts Unreachable.</summary>
-public sealed class ProviderResolver(IProviderRegistry registry, ILogger<ProviderResolver> logger)
+/// <summary>
+/// Calls one provider with a timeout and sanitizes its answer. Never throws: exceptions become Error, timeouts Unreachable.
+/// </summary>
+public sealed class ProviderResolver(IProviderRegistry registry, StreamSanitizer sanitizer, ILogger<ProviderResolver> logger)
 {
     public async Task<TimedResolve> ResolveAsync(string key, MediaRef media, TimeSpan timeout, CancellationToken cancellationToken)
     {
@@ -26,7 +28,8 @@ public sealed class ProviderResolver(IProviderRegistry registry, ILogger<Provide
             var context = registry.CreateContext(key);
             var result = await provider.Provider.ResolveAsync(media, context, timeoutCts.Token)
                 .WaitAsync(timeoutCts.Token).ConfigureAwait(false);
-            result ??= ResolveResult.Fail(ResolveOutcome.Error, "provider returned null");
+            result = await sanitizer.SanitizeAsync(key, result ?? ResolveResult.Fail(ResolveOutcome.Error, "provider returned null"), timeoutCts.Token)
+                .ConfigureAwait(false);
             if (result.Outcome == ResolveOutcome.Success && result.Streams.Count == 0)
                 result = ResolveResult.NotFound("no streams");
             return new TimedResolve(key, result, stopwatch.ElapsedMilliseconds, false);
