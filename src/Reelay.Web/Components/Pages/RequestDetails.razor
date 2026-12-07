@@ -40,6 +40,12 @@ else
             </dl>
         </div>
         <div class="request-actions">
+            @if (WaitingCount > 0)
+            {
+                <span class="muted small">@WaitingCount already in the library</span>
+                <button class="btn btn-sm btn-primary" disabled="@busy" @onclick="() => ResolveExistingAsync(true)">Replace all</button>
+                <button class="btn btn-sm" disabled="@busy" @onclick="() => ResolveExistingAsync(false)">Keep all</button>
+            }
             @if (s.Status is RequestStatusDto.Pending or RequestStatusDto.Active)
             {
                 <ConfirmButton Text="Cancel" ConfirmText="Cancel request" OnConfirm="CancelAsync" />
@@ -56,7 +62,7 @@ else
 
     <section class="panel">
         <div class="panel-header"><h2>@(s.Kind == MediaKindDto.Tv ? "Episodes" : "Download")</h2></div>
-        <JobTable Jobs="request.Jobs" />
+        <JobTable Jobs="request.Jobs" OnResolveExisting="args => ResolveExistingAsync(args.Replace, args.Job.Id)" />
     </section>
 
     <section class="panel">
@@ -76,6 +82,8 @@ else
     private bool busy;
     private Guid loadedId;
     private bool polling;
+
+    private int WaitingCount => request?.Jobs.Count(j => j.Status == JobStatusDto.NeedsConfirmation) ?? 0;
 
     private bool IsLive => request?.Summary.Status is RequestStatusDto.Pending or RequestStatusDto.Active;
 
@@ -117,6 +125,14 @@ else
     {
         busy = true;
         if (await TryAsync(ct => Api.RetryRequestAsync(Id, ct), "Retry queued")) await LoadAsync();
+        busy = false;
+    }
+
+    private async Task ResolveExistingAsync(bool replace, Guid? jobId = null)
+    {
+        busy = true;
+        if (await TryAsync(ct => Api.ResolveExistingAsync(Id, replace, jobId, ct), replace ? "Replacing the library file" : "Kept the library file"))
+            await LoadAsync();
         busy = false;
     }
 

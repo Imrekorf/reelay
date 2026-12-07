@@ -127,6 +127,10 @@ public sealed class ReelayApiClient(HttpClient http)
 
     public Task RetryRequestAsync(Guid id, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"api/requests/{id}/retry", null, ct);
 
+    /// <summary>Jobs waiting for confirmation (all, or <paramref name="jobId"/>) replace the library's file, or keep it.</summary>
+    public Task ResolveExistingAsync(Guid id, bool replace, Guid? jobId = null, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, $"api/requests/{id}/{(replace ? "replace" : "keep")}-existing{Query(("jobId", jobId?.ToString()))}", null, ct);
+
     public Task DeleteRequestAsync(Guid id, CancellationToken ct = default) => SendAsync(HttpMethod.Delete, $"api/requests/{id}", null, ct);
 
     // ---------- providers ----------

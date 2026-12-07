@@ -82,6 +82,7 @@ else
                     }
                 </select>
             </label>
+            <ReplaceExistingToggle Value="replaceExisting" ValueChanged="SetReplaceExisting" />
             <div class="request-summary muted">
                 @if (AlreadyInLibrary)
                 {
@@ -133,6 +134,7 @@ else
     private EpisodeSelection? selection;
     private string preferredProvider = "";
     private string minHeight = "";
+    private bool replaceExisting;
     private bool checking;
     private bool submitting;
     private Exception? error;
@@ -147,7 +149,13 @@ else
         : "S01E01";
 
     /// <summary>Jellyfin has the whole movie / every aired episode: nothing left to request.</summary>
-    private bool AlreadyInLibrary => library is { Enabled: true, State: LibraryStateDto.Available };
+    private bool AlreadyInLibrary => !replaceExisting && library is { Enabled: true, State: LibraryStateDto.Available };
+
+    private void SetReplaceExisting(bool value)
+    {
+        replaceExisting = value;
+        if (selection is not null) selection.ReplaceExisting = value;
+    }
 
     /// <summary>Hands the episodes Jellyfin has to the picker, so they can't be requested again.</summary>
     private void ApplyLibrary()
@@ -223,7 +231,7 @@ else
         details = loaded;
         if (details?.Kind == MediaKindDto.Tv)
         {
-            selection = new EpisodeSelection(details.Seasons);
+            selection = new EpisodeSelection(details.Seasons) { ReplaceExisting = replaceExisting };
             ApplyLibrary(); // the library and running-request answers may already be in
             ApplyRunning();
         }
@@ -364,7 +372,8 @@ else
             details.Kind == MediaKindDto.Tv ? selection!.ToRequest() : null,
             string.IsNullOrEmpty(preferredProvider) ? null : preferredProvider,
             allowed.Count > 0 ? allowed : null,
-            int.TryParse(minHeight, out var height) ? height : null);
+            int.TryParse(minHeight, out var height) ? height : null,
+            replaceExisting);
 
         var id = await TryAsync(ct => Api.CreateRequestAsync(request, ct));
         submitting = false;

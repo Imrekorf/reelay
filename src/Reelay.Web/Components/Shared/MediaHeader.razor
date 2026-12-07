@@ -30,9 +30,12 @@
                 {
                     <span>@Details.SeasonCount season@(Details.SeasonCount == 1 ? "" : "s") · @Details.EpisodeCount episodes</span>
                 }
+                <a class="media-id" href="@Format.TmdbUrl(Details.Kind, Details.TmdbId)" target="_blank" rel="noopener noreferrer"
+                   title="TMDB id, also in the library folder name as [tmdbid-@Details.TmdbId]">TMDB @Details.TmdbId</a>
                 @if (!string.IsNullOrEmpty(Details.ImdbId))
                 {
-                    <span class="muted">@Details.ImdbId</span>
+                    <a class="media-id" href="@Format.ImdbUrl(Details.ImdbId)" target="_blank" rel="noopener noreferrer"
+                       title="IMDb id, also used for OMDb lookups">IMDb @Details.ImdbId</a>
                 }
             </div>
             @if (Details.Genres.Count > 0)

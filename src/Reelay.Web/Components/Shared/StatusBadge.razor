@@ -8,6 +8,7 @@
     {
         "PartiallyCompleted" => "Partial",
         "NotAvailable" => "Not available",
+        "NeedsConfirmation" => "Needs confirmation",
         _ => Status,
     };
 
@@ -15,7 +16,7 @@
     {
         "Completed" or "Success" or "Available" => "badge-success",
         "Failed" or "Error" or "Blocked" or "Unreachable" => "badge-danger",
-        "PartiallyCompleted" or "Timeout" => "badge-warn",
+        "PartiallyCompleted" or "Timeout" or "NeedsConfirmation" => "badge-warn",
         "Active" or "Resolving" or "Downloading" or "Importing" => "badge-active",
         "Pending" => "badge-info",
         _ => "badge-muted",

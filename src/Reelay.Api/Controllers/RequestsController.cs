@@ -60,6 +60,23 @@ public sealed class RequestsController(IRequestService requests, IOptions<ApiOpt
     public async Task<ActionResult<RequestDetailsDto>> Retry(Guid id, CancellationToken cancellationToken) =>
         await requests.RetryAsync(id, cancellationToken) ? await Get(id, cancellationToken) : NotFound();
 
+    /// <summary>Downloads waiting for confirmation (all, or one job) replace the file the library already has.</summary>
+    [HttpPost("{id:guid}/replace-existing")]
+    [ProducesResponseType<RequestDetailsDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<ActionResult<RequestDetailsDto>> ReplaceExisting(Guid id, [FromQuery] Guid? jobId, CancellationToken cancellationToken) =>
+        ResolveExistingAsync(id, jobId, replace: true, cancellationToken);
+
+    /// <summary>Downloads waiting for confirmation (all, or one job) are dropped; the library keeps its file.</summary>
+    [HttpPost("{id:guid}/keep-existing")]
+    [ProducesResponseType<RequestDetailsDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<ActionResult<RequestDetailsDto>> KeepExisting(Guid id, [FromQuery] Guid? jobId, CancellationToken cancellationToken) =>
+        ResolveExistingAsync(id, jobId, replace: false, cancellationToken);
+
+    private async Task<ActionResult<RequestDetailsDto>> ResolveExistingAsync(Guid id, Guid? jobId, bool replace, CancellationToken cancellationToken) =>
+        await requests.ResolveExistingAsync(id, jobId, replace, cancellationToken) ? await Get(id, cancellationToken) : NotFound();
+
     /// <summary>Stops its downloads and deletes the request and its jobs; imported files and provider attempts stay.</summary>
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

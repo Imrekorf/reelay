@@ -1,10 +1,11 @@
 using System.Text.RegularExpressions;
 using Reelay.Core.Options;
+using Reelay.Core.Services;
 
 namespace Reelay.Integrations.Library;
 
 /// <summary>Jellyfin-style library layout, from the current <see cref="LibraryOptions"/>.</summary>
-public sealed class MediaPaths(LibraryOptions options)
+public sealed partial class MediaPaths(LibraryOptions options)
 {
     private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -23,13 +24,25 @@ public sealed class MediaPaths(LibraryOptions options)
         return year is > 0 ? $"{name} ({year})" : name;
     }
 
-    /// <summary>movies/Dune (2021) [tmdbid-438631].</summary>
-    public string MovieFolder(string title, int? year, int tmdbId) =>
-        Path.Combine(MoviesRoot, WithTmdbId(WithYear(title, year), tmdbId));
+    /// <summary>"Silo (2023) [tmdbid-125988]": the title's folder name, also given to Radarr/Sonarr when adding it.</summary>
+    public string TitleFolderName(string title, int? year, int tmdbId) => WithTmdbId(WithYear(title, year), tmdbId);
 
-    /// <summary>shows/Silo (2023) [tmdbid-125988].</summary>
+    /// <summary>The movie's "[tmdbid-438631]" folder whatever its name, else movies/Dune (2021) [tmdbid-438631].</summary>
+    public string MovieFolder(string title, int? year, int tmdbId) =>
+        FindTaggedFolder(MoviesRoot, tmdbId) ?? Path.Combine(MoviesRoot, TitleFolderName(title, year, tmdbId));
+
+    /// <summary>The show's "[tmdbid-125988]" folder whatever its name, else shows/Silo (2023) [tmdbid-125988].</summary>
     public string ShowFolder(string title, int? year, int tmdbId) =>
-        Path.Combine(ShowsRoot, WithTmdbId(WithYear(title, year), tmdbId));
+        FindTaggedFolder(ShowsRoot, tmdbId) ?? Path.Combine(ShowsRoot, TitleFolderName(title, year, tmdbId));
+
+    /// <summary>A folder directly below <paramref name="root"/> tagged "[tmdbid-123]" or "[tmdbid=123]" (Jellyfin accepts both).</summary>
+    public static string? FindTaggedFolder(string root, int tmdbId)
+    {
+        if (tmdbId <= 0 || !Directory.Exists(root))
+            return null;
+        var tag = new Regex($@"\[tmdbid[-=]{tmdbId}\]", RegexOptions.IgnoreCase);
+        return Directory.EnumerateDirectories(root).FirstOrDefault(d => tag.IsMatch(Path.GetFileName(d)));
+    }
 
     /// <summary>"Dune (2021)" — file name without extension.</summary>
     public static string MovieFileName(string title, int? year) => WithYear(title, year);
@@ -64,14 +77,24 @@ public sealed class MediaPaths(LibraryOptions options)
     public static string? FindVideo(string folder) =>
         Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Where(IsVideo).OrderByDescending(f => new FileInfo(f).Length).FirstOrDefault() : null;
 
-    /// <summary>Matches our names, release names and Sonarr renames; "(?!\d)" keeps E01 from matching E010.</summary>
-    public static string? FindEpisodeVideo(string showFolder, int season, int episode)
+    public static string? FindEpisodeVideo(string showFolder, int season, int episode) =>
+        FindEpisodeVideos(showFolder).GetValueOrDefault(new LibraryItem(season, episode));
+
+    /// <summary>Every episode video below the show folder by its "S01E02" tag (our names, release names, Sonarr renames, "S01E01E02").</summary>
+    public static IReadOnlyDictionary<LibraryItem, string> FindEpisodeVideos(string showFolder)
     {
+        var found = new Dictionary<LibraryItem, string>();
         if (!Directory.Exists(showFolder))
-            return null;
-        var tag = new Regex($@"S0*{season}(?:E\d+)*E0*{episode}(?!\d)", RegexOptions.IgnoreCase);
-        return Directory.EnumerateFiles(showFolder, "*", SearchOption.AllDirectories)
-            .FirstOrDefault(f => IsVideo(f) && tag.IsMatch(Path.GetFileName(f)));
+            return found;
+        foreach (var file in Directory.EnumerateFiles(showFolder, "*", SearchOption.AllDirectories).Where(IsVideo))
+        {
+            if (EpisodeTagRegex().Match(Path.GetFileName(file)) is not { Success: true } tag)
+                continue;
+            var season = int.Parse(tag.Groups["season"].Value);
+            foreach (Capture episode in tag.Groups["episode"].Captures)
+                found.TryAdd(new LibraryItem(season, int.Parse(episode.Value)), file);
+        }
+        return found;
     }
 
     /// <summary>Relative folders hang below the library root; absolute ones are used as they are.</summary>
@@ -79,4 +102,7 @@ public sealed class MediaPaths(LibraryOptions options)
 
     private string WithTmdbId(string name, int tmdbId) =>
         options.IncludeTmdbIdInFolderName && tmdbId > 0 ? $"{name} [tmdbid-{tmdbId}]" : name;
+
+    [GeneratedRegex(@"S(?<season>\d+)(?:E(?<episode>\d+))+", RegexOptions.IgnoreCase)]
+    private static partial Regex EpisodeTagRegex();
 }

@@ -4,7 +4,7 @@ namespace Reelay.Core.Entities;
 
 public enum RequestStatus { Pending, Active, Completed, PartiallyCompleted, Failed, Cancelled }
 
-public enum JobStatus { Pending, Resolving, Downloading, Importing, Completed, Failed, Cancelled }
+public enum JobStatus { Pending, Resolving, Downloading, Importing, Completed, Failed, Cancelled, NeedsConfirmation }
 
 public enum RequestSource { Web, Api, Seerr }
 
@@ -89,6 +89,9 @@ public class DownloadJob
 
     public int? Height { get; set; }
     public string? LastError { get; set; }
+
+    /// <summary>The user allowed replacing a file the library already has; otherwise the import waits for confirmation.</summary>
+    public bool ReplaceExisting { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? StartedAt { get; set; }

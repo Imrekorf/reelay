@@ -101,4 +101,33 @@ public class NamingTests
 
         Assert.Equal(wanted, MediaPaths.FindEpisodeVideo(root.Combine("Show"), 1, 1));
     }
+
+    [Fact]
+    public void FindTaggedFolder_MatchesTheIdNotAPrefixOfIt_InEitherJellyfinSpelling()
+    {
+        using var root = new TempFolder();
+        Directory.CreateDirectory(root.Combine("Old Name [tmdbid-1234]"));
+        var wanted = root.Combine("Pride & Prejudice [TMDBID=123]");
+        Directory.CreateDirectory(wanted);
+
+        Assert.Equal(wanted, MediaPaths.FindTaggedFolder(root.Path, 123));
+        Assert.Null(MediaPaths.FindTaggedFolder(root.Path, 12));
+        Assert.Null(MediaPaths.FindTaggedFolder(root.Combine("missing"), 123));
+    }
+
+    [Fact]
+    public void FindEpisodeVideos_ReadsEveryTag_IncludingMultiEpisodeFiles()
+    {
+        using var root = new TempFolder();
+        var pilot = root.WriteFile("Show/Season 01/Show - S01E01E02 - Pilot.mkv");
+        var third = root.WriteFile("Show/Season 01/show.s01e03.720p.mp4");
+        root.WriteFile("Show/Season 01/Show S01E04.en.srt");
+
+        var found = MediaPaths.FindEpisodeVideos(root.Combine("Show"));
+
+        Assert.Equal(3, found.Count);
+        Assert.Equal(pilot, found[new LibraryItem(1, 1)]);
+        Assert.Equal(pilot, found[new LibraryItem(1, 2)]);
+        Assert.Equal(third, found[new LibraryItem(1, 3)]);
+    }
 }

@@ -14,7 +14,7 @@ public sealed class RequestStatusUpdater(IServiceScopeFactory scopeFactory, Time
         if (current == RequestStatus.Cancelled || jobs.Count == 0)
             return current;
 
-        if (jobs.Any(j => j.Status is JobStatus.Resolving or JobStatus.Downloading or JobStatus.Importing))
+        if (jobs.Any(j => j.Status is JobStatus.Resolving or JobStatus.Downloading or JobStatus.Importing or JobStatus.NeedsConfirmation))
             return RequestStatus.Active;
 
         var completed = jobs.Count(j => j.Status == JobStatus.Completed);

@@ -24,7 +24,16 @@ else
                                 <span class="muted small block">@j.EpisodeTitle</span>
                             }
                         </td>
-                        <td><StatusBadge Status="@j.Status.ToString()" Title="@j.LastError" /></td>
+                        <td>
+                            <StatusBadge Status="@j.Status.ToString()" Title="@j.LastError" />
+                            @if (j.Status == JobStatusDto.NeedsConfirmation && OnResolveExisting.HasDelegate)
+                            {
+                                <span class="row-gap small" @onclick:stopPropagation="true">
+                                    <button class="btn btn-sm btn-primary" title="@j.LastError" @onclick="() => OnResolveExisting.InvokeAsync((j, true))">Replace</button>
+                                    <button class="btn btn-sm" @onclick="() => OnResolveExisting.InvokeAsync((j, false))">Keep existing</button>
+                                </span>
+                            }
+                        </td>
                         <td class="progress-cell">
                             <ProgressBar Value="j.Progress" Active="IsRunning(j)" Failed="j.Status == JobStatusDto.Failed" />
                             <span class="muted small">
@@ -69,6 +78,9 @@ else
 
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<JobDto> Jobs { get; set; } = [];
+
+    /// <summary>Replace (true) or keep (false) the library's file for a job waiting for confirmation.</summary>
+    [Parameter] public EventCallback<(JobDto Job, bool Replace)> OnResolveExisting { get; set; }
 
     private readonly HashSet<Guid> expanded = [];
 

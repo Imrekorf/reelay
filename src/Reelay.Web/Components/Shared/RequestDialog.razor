@@ -49,6 +49,7 @@
                     <p class="muted small">Choose what to download: whole seasons, or open a season for single episodes.</p>
                     <EpisodePicker Seasons="details.Seasons" Selection="selection" InLibrary="library?.Seasons" OnChanged="@(() => { })" />
                 }
+                <ReplaceExistingToggle Value="replaceExisting" ValueChanged="SetReplaceExisting" />
                 @if (AlreadyInLibrary)
                 {
                     <p class="muted small">@(details.Kind == MediaKindDto.Tv ? "Every aired episode is already in your library." : "This movie is already in your library.")</p>
@@ -81,12 +82,13 @@
     private EpisodeSelection? selection;
     private string providerKey = "";
     private string minHeight = "";
+    private bool replaceExisting;
     private bool submitting;
     private Exception? error;
 
     private LibraryStatusDto? library;
 
-    private bool AlreadyInLibrary => library is { Enabled: true, State: LibraryStateDto.Available };
+    private bool AlreadyInLibrary => !replaceExisting && library is { Enabled: true, State: LibraryStateDto.Available };
 
     private bool CanSubmit => details is not null && !submitting && !AlreadyInLibrary &&
                               (details.Kind == MediaKindDto.Movie || selection is { IsEmpty: false });
@@ -118,7 +120,7 @@
         library = libraryTask.Result;
         if (details?.Kind == MediaKindDto.Tv)
         {
-            selection = new EpisodeSelection(details.Seasons);
+            selection = new EpisodeSelection(details.Seasons) { ReplaceExisting = replaceExisting };
             if (library is { Enabled: true })
                 selection.SetOwned(library.Seasons.SelectMany(s => s.Episodes.Select(e => (s.Season, e))));
         }
@@ -134,7 +136,8 @@
             details.Kind == MediaKindDto.Tv ? selection!.ToRequest() : null,
             string.IsNullOrEmpty(providerKey) ? null : providerKey,
             null,
-            int.TryParse(minHeight, out var height) ? height : null);
+            int.TryParse(minHeight, out var height) ? height : null,
+            replaceExisting);
 
         var id = await TryAsync(ct => Api.CreateRequestAsync(request, ct));
         submitting = false;
@@ -142,6 +145,12 @@
 
         Toasts.Success("Request created", details.Title);
         await CloseAsync();
+    }
+
+    private void SetReplaceExisting(bool value)
+    {
+        replaceExisting = value;
+        if (selection is not null) selection.ReplaceExisting = value;
     }
 
     private Task CloseAsync() => OnClose.InvokeAsync();

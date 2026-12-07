@@ -17,6 +17,7 @@ public sealed class EpisodeSelection
     private readonly HashSet<(int Season, int Episode)> inLibrary = [];
     private readonly HashSet<(int Season, int Episode)> downloading = [];
     private readonly HashSet<(int Season, int Episode)> owned = [];
+    private bool replaceExisting;
 
     public EpisodeSelection(IEnumerable<SeasonDto> seasons) =>
         this.seasons = seasons.GroupBy(s => s.Season).ToDictionary(g => g.Key, g => g.First());
@@ -52,11 +53,22 @@ public sealed class EpisodeSelection
 
     public bool IsDownloading(int season, int episode) => downloading.Contains((season, episode));
 
+    /// <summary>Episodes in the library may be selected again: their files get replaced.</summary>
+    public bool ReplaceExisting
+    {
+        get => replaceExisting;
+        set
+        {
+            replaceExisting = value;
+            Block();
+        }
+    }
+
     // Everything that may not be requested (in the library or downloading), and the selection cleaned of it.
     private void Block()
     {
         owned.Clear();
-        owned.UnionWith(inLibrary);
+        if (!replaceExisting) owned.UnionWith(inLibrary);
         owned.UnionWith(downloading);
         foreach (var (season, eps) in selected.ToList())
         {

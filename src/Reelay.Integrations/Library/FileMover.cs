@@ -3,12 +3,15 @@ namespace Reelay.Integrations.Library;
 internal static class FileMover
 {
     /// <summary>
-    /// Moves a file, replacing the target. Across devices (staging on another volume) it copies to a
+    /// Moves a file; an existing target is replaced only with <paramref name="overwrite"/>. Across devices (staging on another volume) it copies to a
     /// temporary name next to the target, renames it into place and deletes the source, so the library never
     /// shows a half-written file.
     /// </summary>
-    public static void Move(string source, string target)
+    /// <exception cref="IOException">The target exists and may not be overwritten.</exception>
+    public static void Move(string source, string target, bool overwrite = true)
     {
+        if (!overwrite && File.Exists(target))
+            throw new IOException($"{target} already exists.");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(target))!);
         try
         {

@@ -215,4 +215,50 @@ public class JobProcessorTests
 
         Assert.Equal(JobStatus.Cancelled, (await host.GetJobAsync(request.Jobs[0].Id)).Status);
     }
+
+    [Fact]
+    public async Task Existing_library_file_pauses_the_job_and_replace_imports_the_staged_file()
+    {
+        await using var host = new TestHost([FakeProvider.Ok("a")]);
+        host.Importer.Behaviour = (item, _) => item.Job.ReplaceExisting
+            ? new ImportResult(true, "/library/movie.mkv", null)
+            : new ImportResult(false, null, "exists", "/library/movie.mkv");
+        var request = await host.AddRequestAsync(MediaKind.Movie);
+        var jobId = request.Jobs[0].Id;
+
+        await host.ProcessAsync(jobId);
+
+        var job = await host.GetJobAsync(jobId);
+        Assert.Equal(JobStatus.NeedsConfirmation, job.Status);
+        Assert.Equal(RequestStatus.Active, job.Request.Status);
+        Assert.Equal(0, job.Attempts);
+        Assert.Contains("/library/movie.mkv", job.LastError);
+        Assert.True(File.Exists(job.OutputPath));
+
+        await host.ResolveExistingAsync(request.Id, replace: true);
+        await host.ProcessAsync(jobId);
+
+        job = await host.GetJobAsync(jobId);
+        Assert.Equal(JobStatus.Completed, job.Status);
+        Assert.Single(host.Downloader.Calls);
+    }
+
+    [Fact]
+    public async Task Keeping_the_existing_file_cancels_the_job_and_drops_the_staged_file()
+    {
+        await using var host = new TestHost([FakeProvider.Ok("a")]);
+        host.Importer.Behaviour = (_, _) => new ImportResult(false, null, "exists", "/library/movie.mkv");
+        var request = await host.AddRequestAsync(MediaKind.Movie);
+        var jobId = request.Jobs[0].Id;
+        await host.ProcessAsync(jobId);
+        var staged = (await host.GetJobAsync(jobId)).OutputPath!;
+
+        await host.ResolveExistingAsync(request.Id, replace: false);
+
+        var job = await host.GetJobAsync(jobId);
+        Assert.Equal(JobStatus.Cancelled, job.Status);
+        Assert.Equal(RequestStatus.Cancelled, job.Request.Status);
+        Assert.False(File.Exists(staged));
+    }
+
 }
