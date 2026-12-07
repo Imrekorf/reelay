@@ -1,0 +1,169 @@
+// Channel between the API and the extension host (sandbox). See docs/extensions.md.
+syntax = "proto3";
+
+package reelay.extensions.v1;
+
+option csharp_namespace = "Reelay.Extensions.Protocol";
+
+// Served by the extension host, called by the API.
+service ExtensionHost {
+  rpc ListProviders (ListProvidersRequest) returns (ListProvidersReply);
+  // Makes the installed extensions exactly these (loads new versions, unloads the rest); answers like ListProviders.
+  rpc SetExtensions (SetExtensionsRequest) returns (ListProvidersReply);
+  rpc CheckAvailability (ProviderCall) returns (AvailabilityReply);
+  rpc Resolve (ProviderCall) returns (ResolveReply);
+}
+
+// Served by the API, called by the extension host: the only way out of the sandbox.
+service Gateway {
+  // HTTP for a provider call in progress (call_id), sent through the API's provider HTTP client.
+  rpc Send (GatewayRequest) returns (GatewayReply);
+}
+
+message ListProvidersRequest {}
+
+message ListProvidersReply {
+  repeated ProviderInfo providers = 1;
+  // The extensions last set with SetExtensions, loaded or not.
+  repeated ExtensionStatus extensions = 2;
+}
+
+// An installed extension: the folder {id}/{version} under the host's extensions directory, entry assembly in it.
+message ExtensionRef {
+  string id = 1;
+  string version = 2;
+  string assembly = 3;
+}
+
+message SetExtensionsRequest {
+  repeated ExtensionRef extensions = 1;
+}
+
+message ExtensionStatus {
+  string id = 1;
+  string version = 2;
+  // Why the extension is not loaded; unset when it is.
+  optional string error = 3;
+}
+
+message ProviderInfo {
+  string key = 1;
+  string display_name = 2;
+  bool supports_movies = 3;
+  bool supports_tv = 4;
+  bool enabled_by_default = 5;
+  repeated ProviderSetting settings = 6;
+  // The extension that brings this provider; empty for sideloaded providers.
+  string extension_id = 7;
+}
+
+message ProviderSetting {
+  string name = 1;
+  string description = 2;
+  optional string default_value = 3;
+  bool is_secret = 4;
+}
+
+enum MediaKind {
+  MEDIA_KIND_UNSPECIFIED = 0;
+  MEDIA_KIND_MOVIE = 1;
+  MEDIA_KIND_TV = 2;
+}
+
+message MediaInfo {
+  MediaKind kind = 1;
+  int32 tmdb_id = 2;
+  optional string imdb_id = 3;
+  string title = 4;
+  optional int32 year = 5;
+  optional int32 season = 6;
+  optional int32 episode = 7;
+}
+
+message ProviderCall {
+  // Random id the API accepts gateway requests for while this call runs.
+  string call_id = 1;
+  string provider_key = 2;
+  MediaInfo media = 3;
+  // The provider's effective settings; unset values are left out.
+  map<string, string> settings = 4;
+  string user_agent = 5;
+  optional string impersonation_target = 6;
+}
+
+enum Availability {
+  AVAILABILITY_UNSPECIFIED = 0;
+  AVAILABILITY_AVAILABLE = 1;
+  AVAILABILITY_NOT_AVAILABLE = 2;
+  AVAILABILITY_UNKNOWN = 3;
+}
+
+message AvailabilityReply {
+  Availability availability = 1;
+  optional string detail = 2;
+}
+
+enum Outcome {
+  OUTCOME_UNSPECIFIED = 0;
+  OUTCOME_SUCCESS = 1;
+  OUTCOME_NOT_AVAILABLE = 2;
+  OUTCOME_BLOCKED = 3;
+  OUTCOME_UNREACHABLE = 4;
+  OUTCOME_ERROR = 5;
+}
+
+enum StreamFormat {
+  STREAM_FORMAT_UNSPECIFIED = 0;
+  STREAM_FORMAT_HLS = 1;
+  STREAM_FORMAT_MP4 = 2;
+  STREAM_FORMAT_DASH = 3;
+}
+
+message ResolveReply {
+  Outcome outcome = 1;
+  optional string detail = 2;
+  repeated StreamInfo streams = 3;
+}
+
+message StreamInfo {
+  string url = 1;
+  StreamFormat format = 2;
+  map<string, string> headers = 3;
+  optional string impersonate = 4;
+  bool disguised_segments = 5;
+  optional int32 height = 6;
+  repeated SubtitleInfo subtitles = 7;
+  optional string audio_language = 8;
+  optional int64 expires_at_unix_ms = 9;
+  optional string label = 10;
+}
+
+message SubtitleInfo {
+  string language = 1;
+  string label = 2;
+  string url = 3;
+  string format = 4;
+}
+
+message GatewayRequest {
+  string call_id = 1;
+  string url = 2;
+  string method = 3;
+  optional string referer = 4;
+  map<string, string> headers = 5;
+  optional string body = 6;
+  optional string content_type = 7;
+  string destination = 8;
+  bool force_impersonation = 9;
+  optional int64 timeout_ms = 10;
+}
+
+message GatewayReply {
+  int32 status_code = 1;
+  string body = 2;
+  map<string, string> headers = 3;
+  optional string final_url = 4;
+  bool impersonated = 5;
+  optional string error = 6;
+  bool looks_blocked = 7;
+}

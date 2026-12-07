@@ -1,0 +1,73 @@
+@inherits ReelayComponentBase
+
+<ErrorAlert Error="error" OnRetry="LoadAsync" />
+
+@if (repositories is null || available is null || installed is null)
+{
+    @if (error is null)
+    {
+        <Loading />
+    }
+}
+else
+{
+    <p class="muted small">
+        Extensions add providers. They run in a sandbox and may only reach the hosts they list; installing one adds
+        its providers, which you enable and configure under Providers.
+    </p>
+    <div class="stack">
+        <InstalledExtensions Installed="installed" Available="available" OnChanged="LoadAsync"
+                             Checking="checking" OnCheck="() => CheckForUpdatesAsync(announce: true)" />
+        <AvailableExtensions Available="available" OnChanged="LoadAsync" />
+        <ExtensionRepositories Repositories="repositories" OnChanged="LoadAsync" />
+    </div>
+}
+
+@code {
+    private IReadOnlyList<ExtensionRepositoryDto>? repositories;
+    private IReadOnlyList<AvailableExtensionDto>? available;
+    private IReadOnlyList<InstalledExtensionDto>? installed;
+    private Exception? error;
+    private bool checking;
+
+    // Show what is known at once, then look for new versions in the background.
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        if (error is null)
+            await CheckForUpdatesAsync(announce: false);
+    }
+
+    private async Task CheckForUpdatesAsync(bool announce)
+    {
+        checking = true;
+        StateHasChanged();
+        var ok = await TryAsync(async ct => { await Api.RefreshExtensionRepositoriesAsync(ct); });
+        if (ok) await LoadAsync();
+        checking = false;
+        if (ok && announce) AnnounceUpdates();
+    }
+
+    private void AnnounceUpdates()
+    {
+        var updates = available?.Count(e => e.UpdateAvailable) ?? 0;
+        if (updates == 0) Toasts.Info("No updates available");
+        else Toasts.Info($"{updates} update(s) available");
+    }
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        var loads = (Repositories: Api.GetExtensionRepositoriesAsync(Aborted), Available: Api.GetAvailableExtensionsAsync(Aborted),
+            Installed: Api.GetInstalledExtensionsAsync(Aborted));
+        var ok = await TryAsync(async _ =>
+        {
+            await Task.WhenAll(loads.Repositories, loads.Available, loads.Installed);
+            return true;
+        }, ex => error = ex);
+        if (!ok) return;
+        repositories = loads.Repositories.Result.OrderBy(r => r.Name).ToList();
+        available = loads.Available.Result.OrderBy(e => e.Name).ToList();
+        installed = loads.Installed.Result.OrderBy(e => e.Name).ToList();
+    }
+}

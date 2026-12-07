@@ -1,0 +1,153 @@
+@inherits ReelayComponentBase
+
+<section class="panel">
+    <div class="panel-header"><h2>Repositories</h2></div>
+
+    @if (preview is null)
+    {
+        <form class="inline-form" @onsubmit="PreviewAsync">
+            <input class="input" placeholder="https://github.com/owner/repository" @bind="url" @bind:event="oninput" maxlength="500" />
+            @if (privateRepository)
+            {
+                <input class="input" type="password" autocomplete="off" placeholder="GitHub token (read access)" @bind="token" />
+            }
+            <label class="check small"><input type="checkbox" @bind="privateRepository" /> Private</label>
+            <button type="submit" class="btn btn-primary" disabled="@(busy || string.IsNullOrWhiteSpace(url))">Check</button>
+        </form>
+    }
+    else
+    {
+        <div class="alert alert-warn key-confirm">
+            <div>
+                <strong>@preview.Name</strong>
+                <span class="small">@preview.ExtensionCount extension(s) · <code title="@preview.KeyId">@preview.KeyId</code></span>
+                <small>
+                    From now on Reelay only accepts this repository's index when it is signed with this key. Compare
+                    it with the key its owner publishes before you trust it.
+                </small>
+            </div>
+            <div class="alert-actions">
+                <button class="btn btn-sm btn-primary" disabled="@busy" @onclick="AddAsync">Trust and add</button>
+                <button class="btn btn-sm btn-ghost" disabled="@busy" @onclick="ClearForm">Cancel</button>
+            </div>
+        </div>
+    }
+
+    @if (Repositories.Count == 0)
+    {
+        <p class="muted pad">No repositories yet. Add one to see the extensions it offers.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Name</th><th>Key</th><th>Extensions</th><th>Checked</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var r in Repositories)
+                    {
+                        <tr @key="r.Id">
+                            <td>
+                                <div>@r.Name @if (r.HasAccessToken) { <span class="chip chip-outline">private</span> }</div>
+                                <div class="muted small">@r.Url</div>
+                                @if (r.LastError is not null)
+                                {
+                                    <div class="error-text small">@r.LastError</div>
+                                }
+                            </td>
+                            <td><code title="@r.KeyId">@ShortKey(r.KeyId)</code></td>
+                            <td>@r.ExtensionCount</td>
+                            <td><RelativeTime At="r.LastFetchedAt" /></td>
+                            <td class="right nowrap">
+                                <button class="btn btn-sm btn-ghost" disabled="@busy" @onclick="() => RefreshAsync(r)">Refresh</button>
+                                <button class="btn btn-sm btn-ghost" disabled="@busy" @onclick="() => EditToken(r)">Token</button>
+                                <ConfirmButton Text="Remove" ConfirmText="Remove repository" Class="btn-ghost" Disabled="busy" OnConfirm="() => RemoveAsync(r)" />
+                            </td>
+                        </tr>
+                        @if (tokenFor == r.Id)
+                        {
+                            <tr @key="@($"{r.Id}:token")">
+                                <td colspan="5">
+                                    <form class="input-row" @onsubmit="() => SaveTokenAsync(r)">
+                                        <input class="input" type="password" autocomplete="off" @bind="token"
+                                               placeholder="@(r.HasAccessToken ? "New GitHub token (empty = remove)" : "GitHub token with read access")" />
+                                        <button type="submit" class="btn btn-sm btn-primary" disabled="@busy">Save</button>
+                                        <button type="button" class="btn btn-sm btn-ghost" @onclick="() => tokenFor = null">Cancel</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ExtensionRepositoryDto> Repositories { get; set; } = [];
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private ExtensionRepositoryPreviewDto? preview;
+    private string? url;
+    private string? token;
+    private bool privateRepository;
+    private Guid? tokenFor;
+    private bool busy;
+
+    private static string ShortKey(string keyId) => keyId.Length > 23 ? keyId[..23] + "…" : keyId;
+
+    private string? Token => privateRepository && !string.IsNullOrWhiteSpace(token) ? token.Trim() : null;
+
+    private async Task PreviewAsync()
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+        await RunAsync(async ct => preview = await Api.PreviewExtensionRepositoryAsync(new AddExtensionRepositoryDto(url.Trim(), Token), ct));
+    }
+
+    private async Task AddAsync()
+    {
+        if (preview is null) return;
+        var name = preview.Name;
+        if (await RunAsync(ct => Api.AddExtensionRepositoryAsync(new AddExtensionRepositoryDto(url!.Trim(), Token, preview.KeyId), ct), $"Added {name}"))
+            ClearForm();
+    }
+
+    private void ClearForm()
+    {
+        preview = null;
+        url = token = null;
+        privateRepository = false;
+    }
+
+    private Task RefreshAsync(ExtensionRepositoryDto repository) =>
+        RunAsync(ct => Api.RefreshExtensionRepositoryAsync(repository.Id, ct), $"{repository.Name} checked");
+
+    private void EditToken(ExtensionRepositoryDto repository)
+    {
+        token = null;
+        tokenFor = repository.Id;
+    }
+
+    private async Task SaveTokenAsync(ExtensionRepositoryDto repository)
+    {
+        var value = string.IsNullOrWhiteSpace(token) ? null : token.Trim();
+        if (await RunAsync(ct => Api.SetExtensionRepositoryTokenAsync(repository.Id, value, ct), value is null ? "Token removed" : "Token saved"))
+        {
+            tokenFor = null;
+            token = null;
+        }
+    }
+
+    private Task RemoveAsync(ExtensionRepositoryDto repository) =>
+        RunAsync(ct => Api.RemoveExtensionRepositoryAsync(repository.Id, ct), $"{repository.Name} removed");
+
+    // Every change refreshes the whole tab: repositories decide what is available.
+    private async Task<bool> RunAsync(Func<CancellationToken, Task> call, string? message = null)
+    {
+        busy = true;
+        var ok = await TryAsync(call, message);
+        busy = false;
+        if (ok && message is not null) await OnChanged.InvokeAsync();
+        return ok;
+    }
+}

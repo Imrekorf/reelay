@@ -1,0 +1,109 @@
+@inherits ReelayComponentBase
+
+<section class="panel">
+    <div class="panel-header">
+        <h2>Installed</h2>
+        <button class="btn btn-sm btn-ghost" disabled="@Checking" @onclick="OnCheck">@(Checking ? "Checking for updates…" : "Check for updates")</button>
+    </div>
+    @if (Installed.Count == 0)
+    {
+        <p class="muted pad">No extensions installed.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>Extension</th><th>Version</th><th>Hosts</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var e in Installed)
+                    {
+                        var update = UpdateFor(e);
+                        <tr @key="e.Id">
+                            <td>
+                                <div>@e.Name</div>
+                                <div class="muted small">@string.Join(", ", e.ProviderKeys)</div>
+                            </td>
+                            <td class="nowrap">
+                                @e.Version
+                                @if (update is not null)
+                                {
+                                    <div class="small"><span class="badge badge-info">@update.Version available</span></div>
+                                }
+                            </td>
+                            <td>
+                                <HostList Hosts="update?.Hosts ?? e.Hosts" Highlight="update?.NewHosts ?? []" />
+                                @if (update is { NewHosts.Count: > 0 })
+                                {
+                                    <div class="small muted">Updating allows the highlighted hosts.</div>
+                                }
+                            </td>
+                            <td>
+                                @if (e.IsLoaded)
+                                {
+                                    <span class="badge badge-success">Loaded</span>
+                                }
+                                else if (e.Error is not null)
+                                {
+                                    <span class="badge badge-danger" title="@e.Error">Not loaded</span>
+                                    <div class="error-text small">@e.Error</div>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-muted" title="Extensions:HostSocket is not set">No extension host</span>
+                                }
+                            </td>
+                            <td class="right nowrap">
+                                @if (update is not null)
+                                {
+                                    <button class="btn btn-sm btn-primary" disabled="@(busy is not null || !update.IsCompatible)"
+                                            title="@(update.IsCompatible ? update.Changelog : "Needs a newer Reelay")"
+                                            @onclick="() => UpdateAsync(e, update)">
+                                        @(busy == e.Id ? "Updating…" : $"Update to {update.Version}")
+                                    </button>
+                                }
+                                else if (e.Error is not null)
+                                {
+                                    <button class="btn btn-sm btn-ghost" disabled="@(busy is not null)" title="Download and install this version again"
+                                            @onclick="() => ReinstallAsync(e)">
+                                        @(busy == e.Id ? "Reinstalling…" : "Reinstall")
+                                    </button>
+                                }
+                                <ConfirmButton Text="Uninstall" ConfirmText="Uninstall" Class="btn-ghost" Disabled="busy is not null" OnConfirm="() => UninstallAsync(e)" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<InstalledExtensionDto> Installed { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<AvailableExtensionDto> Available { get; set; } = [];
+    [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public bool Checking { get; set; }
+    [Parameter] public EventCallback OnCheck { get; set; }
+
+    private string? busy;
+
+    private AvailableExtensionDto? UpdateFor(InstalledExtensionDto installed) =>
+        Available.FirstOrDefault(a => a.Id == installed.Id && a.UpdateAvailable);
+
+    private Task UpdateAsync(InstalledExtensionDto installed, AvailableExtensionDto update) =>
+        RunAsync(installed, ct => Api.UpdateExtensionAsync(installed.Id, ct), $"{installed.Name} updated to {update.Version}");
+
+    private Task ReinstallAsync(InstalledExtensionDto installed) =>
+        RunAsync(installed, ct => Api.InstallExtensionAsync(installed.Id, ct), $"{installed.Name} reinstalled");
+
+    private Task UninstallAsync(InstalledExtensionDto installed) =>
+        RunAsync(installed, ct => Api.UninstallExtensionAsync(installed.Id, ct), $"{installed.Name} uninstalled");
+
+    private async Task RunAsync(InstalledExtensionDto installed, Func<CancellationToken, Task> call, string message)
+    {
+        busy = installed.Id;
+        var ok = await TryAsync(call, message);
+        busy = null;
+        if (ok) await OnChanged.InvokeAsync();
+    }
+}

@@ -18,7 +18,7 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// Options, engine, queue worker, provider registry/catalog, request service. The host registers the
     /// DbContext (scoped <c>ReelayDbContext</c>), ISecretProtector, ISettingsStore, IMetadataService,
-    /// ILibraryImporter, IProviderHttp and the built-in IMediaProvider implementations.
+    /// ILibraryImporter, IProviderHttp and IPublicNetworkGuard. Providers come from extensions.
     /// </summary>
     public static IServiceCollection AddReelayCore(this IServiceCollection services, IConfiguration configuration)
     {
@@ -46,6 +46,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<LookAheadCache>();
         services.TryAddSingleton<SourceCacheStore>();
         services.TryAddSingleton<RequestStatusUpdater>();
+        services.TryAddSingleton<StreamSanitizer>();
         services.TryAddSingleton<ProviderResolver>();
         services.TryAddSingleton<HedgedResolver>();
         services.TryAddSingleton<StreamChooser>();

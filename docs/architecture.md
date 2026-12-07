@@ -25,7 +25,7 @@ flowchart LR
 | --- | --- | --- |
 | **Request** | "I want *this* movie / *these* episodes." One per title. | [Entities.cs](../src/Reelay.Core/Entities/Entities.cs) `MediaRequest` |
 | **Job** | One file to download: the movie, or a single episode. A request has one or more. | `DownloadJob` in the same file |
-| **Provider** | A plug-in that knows how to talk to one streaming website and get a video link out of it. | [Providers/](../src/Reelay.Providers/Providers/) |
+| **Provider** | A plug-in that knows how to talk to one streaming website and get a video link out of it. Ships in an extension. | [IMediaProvider.cs](../src/Reelay.Providers.Abstractions/IMediaProvider.cs) |
 | **Stream** | A video link a provider found (usually an HLS playlist = a list of small video chunks), plus the headers the site needs. | [Models.cs](../src/Reelay.Providers.Abstractions/Models.cs) `ResolvedStream` |
 | **Resolve** | Asking a provider "give me streams for this title". | [IMediaProvider.cs](../src/Reelay.Providers.Abstractions/IMediaProvider.cs) |
 | **Attempt** | A logged try (resolve, download, validate, import) with its outcome. Used to score providers. | `ProviderAttempt` in [Entities.cs](../src/Reelay.Core/Entities/Entities.cs) |
@@ -67,7 +67,7 @@ flowchart TB
 | `Reelay.Api` | Web server: endpoints, login, settings, starts the engine. | [Program.cs](../src/Reelay.Api/Program.cs), [Controllers/](../src/Reelay.Api/Controllers/) |
 | `Reelay.Core` | The engine: requests, queue, choosing providers, downloading, checking. | [ServiceCollectionExtensions.cs](../src/Reelay.Core/ServiceCollectionExtensions.cs) (lists every part) |
 | `Reelay.Providers.Abstractions` | The provider contract. The only thing a provider depends on. | [IMediaProvider.cs](../src/Reelay.Providers.Abstractions/IMediaProvider.cs) |
-| `Reelay.Providers` | The built-in providers and the HTTP tooling they share. | [EmbedProviderBase.cs](../src/Reelay.Providers/EmbedProviderBase.cs) |
+| `Reelay.Providers` | The HTTP layer providers run on (browser headers, impersonation, redirects, no local network). | [ProviderHttp.cs](../src/Reelay.Providers/Http/ProviderHttp.cs) |
 | `Reelay.Integrations` | Talking to TMDB, OMDb, Radarr, Sonarr, Jellyfin, Bazarr; moving files into the library. | [LibraryImporter.cs](../src/Reelay.Integrations/Library/LibraryImporter.cs) |
 
 ## From click to file
@@ -158,30 +158,22 @@ classDiagram
         CheckAvailabilityAsync(media) "is it there? (cheap)"
         ResolveAsync(media) "give me streams"
     }
-    class EmbedProviderBase {
-        <<abstract>>
-        BaseUrl setting
-        timeouts, error mapping
-        ResolveCoreAsync(media)*
+    class RemoteProvider {
+        runs the extension's provider in the sandbox
+        checks the streams it returns
     }
-    IMediaProvider <|.. EmbedProviderBase
-    EmbedProviderBase <|-- VidLinkProvider
-    EmbedProviderBase <|-- VidrockProvider
-    EmbedProviderBase <|-- VixSrcProvider
-    EmbedProviderBase <|-- MoviesApiProvider
-    EmbedProviderBase <|-- VidNestProvider
+    IMediaProvider <|.. RemoteProvider
 ```
 
 - **Contract:** [IMediaProvider.cs](../src/Reelay.Providers.Abstractions/IMediaProvider.cs). The input is a
   `MediaRef` (TMDB id, season/episode). The output is a `ResolveResult`: `Success` with streams,
   `NotAvailable`, `Blocked`, `Unreachable` or `Error` ([Models.cs](../src/Reelay.Providers.Abstractions/Models.cs)).
-- **Shared base:** [EmbedProviderBase.cs](../src/Reelay.Providers/EmbedProviderBase.cs) holds the
-  `BaseUrl` setting, timeouts and error handling, so each provider only writes `ResolveCoreAsync`.
-- **Implementations:** one file per site in [Providers/](../src/Reelay.Providers/Providers/). See the
-  table in [the Providers README](../src/Reelay.Providers/README.md) for how each one works.
-- **Discovery:** every class implementing the contract is found automatically
-  ([ProviderRegistry.cs](../src/Reelay.Core/Providers/ProviderRegistry.cs)). Extra providers can be
-  dropped in as DLLs ([PluginLoader.cs](../src/Reelay.Core/Providers/PluginLoader.cs)).
+- **Implementations:** Reelay ships none. Providers live in extensions
+  ([reelay-extensions](https://github.com/Imrekorf/reelay-extensions)), installed from signed repositories
+  ([Installing/](../src/Reelay.Extensions/Installing/)) that the admin adds; Reelay knows none itself.
+- **Running them:** the extension host sandbox loads them ([PluginLoader.cs](../src/Reelay.ExtensionHost/PluginLoader.cs));
+  the API calls them through [RemoteProvider.cs](../src/Reelay.Extensions/RemoteProvider.cs) and keeps the current
+  set in [ProviderRegistry.cs](../src/Reelay.Core/Providers/ProviderRegistry.cs). See [extensions.md](extensions.md).
 - **Settings:** each provider's URL and extra settings are editable on the Settings → Providers page,
   because these sites move domains often.
 
@@ -192,8 +184,9 @@ that sends Chrome-like headers. When a site still blocks it, the helper repeats 
 [CurlImpersonateClient.cs](../src/Reelay.Providers/Http/CurlImpersonateClient.cs)).
 
 **Is the link alive?** Before a stream is used,
-[HlsProbe.cs](../src/Reelay.Providers/Support/HlsProbe.cs) fetches the playlist and the first chunk.
-That catches dead mirrors and chunks disguised as PNG images.
+[HlsProbe.cs](../src/Reelay.Extensions/Streams/HlsProbe.cs) fetches the playlist and the first chunk.
+That catches dead mirrors and chunks disguised as PNG images. Reelay runs this check itself, outside the sandbox
+([StreamCheck.cs](../src/Reelay.Extensions/Streams/StreamCheck.cs)), so an extension only needs to reach its own sites.
 
 ## Data
 

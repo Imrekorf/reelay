@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1
 #
-# Two images from one file:
-#   docker build --target api -t reelay-api .   backend: REST API + download worker (yt-dlp, ffmpeg, curl-impersonate)
-#   docker build --target web -t reelay-web .   Blazor front-end (talks to the API over HTTP only)
+# Three images from one file:
+#   docker build --target api -t reelay-api .                         backend: REST API + download worker (yt-dlp, ffmpeg, curl-impersonate)
+#   docker build --target web -t reelay-web .                         Blazor front-end (talks to the API over HTTP only)
+#   docker build --target extension-host -t reelay-extension-host .   sandbox for extension providers (no network; see docs/extensions.md)
 #
 # Tool versions are build args so they can be bumped without editing the file.
 
@@ -17,13 +18,17 @@ WORKDIR /src
 COPY Directory.Build.props Reelay.sln ./
 COPY src/Reelay.Providers.Abstractions/*.csproj src/Reelay.Providers.Abstractions/
 COPY src/Reelay.Providers/*.csproj             src/Reelay.Providers/
+COPY src/Reelay.Extensions.Protocol/*.csproj   src/Reelay.Extensions.Protocol/
+COPY src/Reelay.Extensions/*.csproj            src/Reelay.Extensions/
+COPY src/Reelay.ExtensionHost/*.csproj         src/Reelay.ExtensionHost/
 COPY src/Reelay.Contracts/*.csproj             src/Reelay.Contracts/
 COPY src/Reelay.Core/*.csproj                  src/Reelay.Core/
 COPY src/Reelay.Integrations/*.csproj          src/Reelay.Integrations/
 COPY src/Reelay.Api/*.csproj                   src/Reelay.Api/
 COPY src/Reelay.Client/*.csproj                src/Reelay.Client/
 COPY src/Reelay.Web/*.csproj                   src/Reelay.Web/
-RUN dotnet restore src/Reelay.Api/Reelay.Api.csproj && dotnet restore src/Reelay.Web/Reelay.Web.csproj
+RUN dotnet restore src/Reelay.Api/Reelay.Api.csproj && dotnet restore src/Reelay.Web/Reelay.Web.csproj \
+ && dotnet restore src/Reelay.ExtensionHost/Reelay.ExtensionHost.csproj
 
 # ---------- build ----------
 FROM restore AS build
@@ -31,7 +36,8 @@ COPY src/ src/
 # No --no-restore: the Blazor script package (_framework/blazor.web.js) is only resolved once the .razor files
 # are present; the packages themselves are already cached by the restore stage.
 RUN dotnet publish src/Reelay.Api/Reelay.Api.csproj -c Release -o /out/api \
- && dotnet publish src/Reelay.Web/Reelay.Web.csproj -c Release -o /out/web
+ && dotnet publish src/Reelay.Web/Reelay.Web.csproj -c Release -o /out/web \
+ && dotnet publish src/Reelay.ExtensionHost/Reelay.ExtensionHost.csproj -c Release -o /out/extension-host
 
 FROM ${FFMPEG_IMAGE} AS ffmpeg
 
@@ -59,11 +65,12 @@ RUN yt-dlp --version && ffmpeg -version >/dev/null && ffprobe -version >/dev/nul
  && curl-impersonate --version >/dev/null
 
 WORKDIR /app
-RUN mkdir -p /data /media /plugins && chmod 777 /data
+RUN mkdir -p /data /media && chmod 777 /data
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     App__DataDirectory=/data \
     Library__RootPath=/media \
-    Providers__PluginDirectory=/plugins \
+    Extensions__HostSocket=/run/reelay/extension-host.sock \
+    Extensions__GatewaySocket=/run/reelay/gateway.sock \
     Downloader__YtDlpPath=yt-dlp \
     Downloader__FfmpegPath=/usr/local/bin/ffmpeg \
     Downloader__FfprobePath=/usr/local/bin/ffprobe \
@@ -85,3 +92,16 @@ VOLUME ["/data"]
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Reelay.Web.dll"]
 COPY --from=build /out/web .
+
+# ---------- extension host runtime (sandbox) ----------
+# Runs extension providers. Give it no network, a read-only root and no capabilities; it reaches the internet only
+# through the API's gateway socket in /run/reelay. See docker-compose.reelay.yml.
+FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_VERSION}-noble-chiseled AS extension-host
+WORKDIR /app
+ENV ExtensionHost__Socket=/run/reelay/extension-host.sock \
+    ExtensionHost__GatewaySocket=/run/reelay/gateway.sock \
+    ExtensionHost__PluginDirectory=/plugins \
+    ExtensionHost__ExtensionsDirectory=/extensions \
+    DOTNET_EnableDiagnostics=0
+ENTRYPOINT ["dotnet", "Reelay.ExtensionHost.dll"]
+COPY --from=build /out/extension-host .

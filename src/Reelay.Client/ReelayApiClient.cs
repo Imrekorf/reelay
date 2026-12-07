@@ -138,6 +138,46 @@ public sealed class ReelayApiClient(HttpClient http)
     public Task<ProviderDto?> UpdateProviderAsync(string key, UpdateProviderDto update, CancellationToken ct = default) =>
         SendForOptionalAsync<ProviderDto>(HttpMethod.Put, $"api/providers/{Uri.EscapeDataString(key)}", update, ct);
 
+    // ---------- extensions ----------
+
+    public Task<IReadOnlyList<ExtensionRepositoryDto>> GetExtensionRepositoriesAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<ExtensionRepositoryDto>>("api/extensions/repositories", ct);
+
+    /// <summary>Fetches and verifies the repository without adding it: shows the key to confirm.</summary>
+    public Task<ExtensionRepositoryPreviewDto> PreviewExtensionRepositoryAsync(AddExtensionRepositoryDto request, CancellationToken ct = default) =>
+        SendForAsync<ExtensionRepositoryPreviewDto>(HttpMethod.Post, "api/extensions/repositories/preview", request, ct);
+
+    public Task<ExtensionRepositoryDto> AddExtensionRepositoryAsync(AddExtensionRepositoryDto request, CancellationToken ct = default) =>
+        SendForAsync<ExtensionRepositoryDto>(HttpMethod.Post, "api/extensions/repositories", request, ct);
+
+    public Task<IReadOnlyList<ExtensionRepositoryDto>> RefreshExtensionRepositoriesAsync(CancellationToken ct = default) =>
+        SendForAsync<IReadOnlyList<ExtensionRepositoryDto>>(HttpMethod.Post, "api/extensions/repositories/refresh", null, ct);
+
+    public Task<ExtensionRepositoryDto> RefreshExtensionRepositoryAsync(Guid id, CancellationToken ct = default) =>
+        SendForAsync<ExtensionRepositoryDto>(HttpMethod.Post, $"api/extensions/repositories/{id}/refresh", null, ct);
+
+    /// <summary>Null or empty removes the token.</summary>
+    public Task<ExtensionRepositoryDto> SetExtensionRepositoryTokenAsync(Guid id, string? accessToken, CancellationToken ct = default) =>
+        SendForAsync<ExtensionRepositoryDto>(HttpMethod.Put, $"api/extensions/repositories/{id}/token", new SetAccessTokenDto(accessToken), ct);
+
+    public Task RemoveExtensionRepositoryAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, $"api/extensions/repositories/{id}", null, ct);
+
+    public Task<IReadOnlyList<AvailableExtensionDto>> GetAvailableExtensionsAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<AvailableExtensionDto>>("api/extensions/available", ct);
+
+    public Task<IReadOnlyList<InstalledExtensionDto>> GetInstalledExtensionsAsync(CancellationToken ct = default) =>
+        GetAsync<IReadOnlyList<InstalledExtensionDto>>("api/extensions/installed", ct);
+
+    public Task<InstalledExtensionDto> InstallExtensionAsync(string id, CancellationToken ct = default) =>
+        SendForAsync<InstalledExtensionDto>(HttpMethod.Post, $"api/extensions/{Uri.EscapeDataString(id)}/install", null, ct);
+
+    public Task<InstalledExtensionDto> UpdateExtensionAsync(string id, CancellationToken ct = default) =>
+        SendForAsync<InstalledExtensionDto>(HttpMethod.Post, $"api/extensions/{Uri.EscapeDataString(id)}/update", null, ct);
+
+    public Task UninstallExtensionAsync(string id, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, $"api/extensions/{Uri.EscapeDataString(id)}", null, ct);
+
     // ---------- settings ----------
 
     public Task<IReadOnlyList<SettingDto>> GetSettingsAsync(CancellationToken ct = default) =>
@@ -162,9 +202,8 @@ public sealed class ReelayApiClient(HttpClient http)
     public Task<IReadOnlyList<ApiKeyDto>> GetApiKeysAsync(CancellationToken ct = default) =>
         GetAsync<IReadOnlyList<ApiKeyDto>>("api/apikeys", ct);
 
-    public async Task<CreatedApiKeyDto> CreateApiKeyAsync(CreateApiKeyDto request, CancellationToken ct = default) =>
-        await SendForOptionalAsync<CreatedApiKeyDto>(HttpMethod.Post, "api/apikeys", request, ct)
-        ?? throw new ReelayApiException(500, "Unexpected response", "The API did not return the new key.");
+    public Task<CreatedApiKeyDto> CreateApiKeyAsync(CreateApiKeyDto request, CancellationToken ct = default) =>
+        SendForAsync<CreatedApiKeyDto>(HttpMethod.Post, "api/apikeys", request, ct);
 
     public Task DeleteApiKeyAsync(Guid id, CancellationToken ct = default) => SendAsync(HttpMethod.Delete, $"api/apikeys/{id}", null, ct);
 
@@ -214,6 +253,10 @@ public sealed class ReelayApiClient(HttpClient http)
         var text = await response.Content.ReadAsStringAsync(ct);
         return string.IsNullOrWhiteSpace(text) ? null : JsonSerializer.Deserialize<T>(text, JsonOptions);
     }
+
+    private async Task<T> SendForAsync<T>(HttpMethod method, string url, object? body, CancellationToken ct) where T : class =>
+        await SendForOptionalAsync<T>(method, url, body, ct)
+        ?? throw new ReelayApiException(500, "Unexpected response", $"{method} {url} returned no content.");
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, string url, object? body)
     {

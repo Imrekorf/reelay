@@ -69,15 +69,19 @@ Automation can use API keys instead (settings → API keys, header `X-Api-Key`).
 
 ## Providers
 
-Built in: vixsrc, vidrock, moviesapi and vidlink. They resolve streams through plain HTTP/JSON (no browser)
-and fall back to curl-impersonate when a site serves a bot challenge. Each provider can be enabled,
-disabled and configured on the settings page. Providers are ranked by a credibility score (reliability,
-speed, availability), and a provider that delivered an episode is reused for the next episodes until it
-fails.
+Providers come from extensions, installed under Settings → Extensions from signed extension repositories and
+run in the `reelay-extension-host` sandbox container (see [docs/extensions.md](docs/extensions.md)). Reelay
+starts without repositories: add one by URL, for example `https://github.com/Imrekorf/reelay-extensions`
+(vixsrc, vidrock, moviesapi, vidlink, vidnest), with a GitHub token if it is private. Provider settings, scores
+and history are kept per provider key, so an extension that brings a key Reelay knew picks them up again.
+Opening Settings → Extensions (or **Check for updates**) refreshes the repositories and shows new versions;
+updates are never installed automatically.
 
-* vidlink depends on a third-party token service (`Providers:vidlink:TokenServiceUrl`).
-* Extra providers can be loaded as plugins from `Providers:PluginDirectory`. See
-  [src/Reelay.Providers/README.md](src/Reelay.Providers/README.md).
+Providers resolve streams through plain HTTP/JSON (no browser) and fall back to curl-impersonate when a site
+serves a bot challenge. Each provider can be enabled, disabled and configured on the settings page. Providers
+are ranked by a credibility score (reliability, speed, availability), and a provider that delivered an episode
+is reused for the next episodes until it fails. Unsigned plugins in the host's `/plugins` folder are used only
+with `Extensions:AllowSideloading`.
 
 ## Downloads
 
