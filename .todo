@@ -1,8 +1,0 @@
-- make requests posters clickable to media
-- Improve UI
-    - clicking a season should unfold the episode list, a checkbox on the right should be usable to select the whole season.
-    - improve settings page
-        - overall look
-        - clicking a setting should start editing it
-        - foldable sections?
-- fuzzy search / autocomplete search titles?
