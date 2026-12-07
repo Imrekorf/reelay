@@ -34,6 +34,8 @@ public class LibraryImporterTests : IDisposable
 
     private LibraryImporter Create() => new(
         _radarr, _sonarr, _jellyfin, _bazarr, _tmdb,
+        new LibraryInventory(_radarr, _sonarr, TestOptions.Of(new LibraryOptions { RootPath = _root.Path }), TestOptions.Of(_import),
+            NullLogger<LibraryInventory>.Instance),
         TestOptions.Of(new LibraryOptions { RootPath = _root.Path }),
         TestOptions.Of(_import),
         TestOptions.Of(new AppOptions { Name = "Reelay" }),
@@ -145,7 +147,8 @@ public class LibraryImporterTests : IDisposable
         Assert.True(result.Success, result.Detail);
         Assert.Equal(_root.Combine("movies", "Dune - Part Two (2024) [tmdbid-693134]", "Dune - Part Two (2024).mkv"), result.FinalPath);
         await _radarr.Received(1).AddMovieAsync(
-            Arg.Is<ArrAddRequest>(a => a.RootFolderPath == _root.Combine("movies") && a.TmdbId == 693134), Arg.Any<CancellationToken>());
+            Arg.Is<ArrAddRequest>(a => a.RootFolderPath == _root.Combine("movies") && a.TmdbId == 693134
+                                       && a.FolderName == "Dune - Part Two (2024) [tmdbid-693134]"), Arg.Any<CancellationToken>());
         await _radarr.DidNotReceive().ImportFolderAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 
@@ -186,6 +189,83 @@ public class LibraryImporterTests : IDisposable
         Assert.False(Directory.Exists(_root.Combine(".reelay-import", "Silo.S01E02.1080p.WEB-DL.AAC.H.264-Reelay")));
         await _bazarr.Received(1).SearchEpisodeAsync(3, 77, 99, Arg.Any<CancellationToken>());
         await _sonarr.DidNotReceive().AddSeriesAsync(Arg.Any<ArrAddRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Direct_ExistingFile_IsNotOverwritten_AndNamedInTheResult()
+    {
+        var existing = _root.WriteFile("movies/Dune - Part Two (2024) [tmdbid-693134]/Dune - Part Two (2024).mkv", "old");
+        var item = Movie();
+
+        var result = await Create().ImportAsync(item, default);
+
+        Assert.False(result.Success);
+        Assert.Equal(existing, result.ExistingFile);
+        Assert.Equal("old", File.ReadAllText(existing));
+        Assert.True(File.Exists(item.VideoPath));
+    }
+
+    [Fact]
+    public async Task Direct_ExistingFile_IsReplaced_WhenTheJobAllowsIt()
+    {
+        var existing = _root.WriteFile("movies/Dune - Part Two (2024) [tmdbid-693134]/Dune - Part Two (2024).mkv", "old");
+        var item = Movie();
+        item.Job.ReplaceExisting = true;
+
+        var result = await Create().ImportAsync(item, default);
+
+        Assert.True(result.Success, result.Detail);
+        Assert.Equal(existing, result.FinalPath);
+        Assert.Equal("video", File.ReadAllText(existing));
+    }
+
+    [Fact]
+    public async Task Arr_EpisodeSonarrHasAFileFor_IsNotHandedToSonarr()
+    {
+        _import.Mode = ImportMode.Arr;
+        _import.ArrRootPath = "/data/media";
+        _sonarr.IsConfigured.Returns(true);
+        _sonarr.GetSeriesAsync(125988, null, Arg.Any<CancellationToken>()).Returns(new ArrTitle(3, 125988, "/data/media/shows/Silo"));
+        _sonarr.GetEpisodesAsync(3, Arg.Any<CancellationToken>())
+            .Returns([new ArrEpisode(77, 1, 2, 99, "/data/media/shows/Silo/Season 1/Silo - S01E02.mkv")]);
+
+        var result = await Create().ImportAsync(Episode(1, 2), default);
+
+        Assert.Equal(_root.Combine("shows", "Silo", "Season 1", "Silo - S01E02.mkv"), result.ExistingFile);
+        await _sonarr.DidNotReceive().ImportFolderAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Arr_UntrackedFileInTheSonarrFolder_CountsAsExisting()
+    {
+        _import.Mode = ImportMode.Arr;
+        _import.ArrRootPath = "/data/media";
+        _sonarr.IsConfigured.Returns(true);
+        _sonarr.GetSeriesAsync(125988, null, Arg.Any<CancellationToken>()).Returns(new ArrTitle(3, 125988, "/data/media/shows/Silo"));
+        _sonarr.GetEpisodesAsync(3, Arg.Any<CancellationToken>()).Returns([]);
+        var untracked = _root.WriteFile("shows/Silo/Season 1/Silo.S01E02.720p.WEB-DL.AAC.H.264-Reelay.mkv", "old");
+
+        var result = await Create().ImportAsync(Episode(1, 2), default);
+
+        Assert.Equal(untracked, result.ExistingFile);
+        Assert.Equal("old", File.ReadAllText(untracked));
+    }
+
+    [Fact]
+    public async Task TaggedFolderWithAnotherName_IsFoundAsExisting_AndReusedWhenReplacing()
+    {
+        var existing = _root.WriteFile("shows/Silo (old title) [tmdbid-125988]/Season 1/Silo S01E02.mkv", "old");
+
+        var refused = await Create().ImportAsync(Episode(1, 2), default);
+        Assert.Equal(existing, refused.ExistingFile);
+
+        var item = Episode(1, 2);
+        item.Job.ReplaceExisting = true;
+        var result = await Create().ImportAsync(item, default);
+
+        Assert.Equal(existing, result.FinalPath);
+        Assert.Equal("video", File.ReadAllText(existing));
+        Assert.False(Directory.Exists(_root.Combine("shows", "Silo (2023) [tmdbid-125988]")));
     }
 
     [Fact]

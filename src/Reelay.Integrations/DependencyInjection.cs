@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddSingleton<IJellyfinClient, JellyfinClient>();
         services.AddSingleton<IBazarrClient, BazarrClient>();
         services.AddSingleton<IMetadataService, MetadataService>();
+        services.AddSingleton<ILibraryInventory, LibraryInventory>();
         services.AddSingleton<ILibraryImporter, LibraryImporter>();
         services.AddSingleton<IIntegrationHealth, IntegrationHealth>();
         return services;

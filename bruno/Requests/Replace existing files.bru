@@ -1,0 +1,19 @@
+meta {
+  name: Replace existing files
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/api/requests/{{requestId}}/replace-existing
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Jobs waiting for confirmation import their download over the file the library already has. Optional ?jobId= for one job.
+}

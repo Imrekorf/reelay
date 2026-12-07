@@ -36,6 +36,21 @@ public class EpisodeSelectionTests
     }
 
     [Fact]
+    public void Library_episodes_are_selectable_only_when_replacing()
+    {
+        var sel = Create();
+        sel.SetOwned([(1, 1)]);
+        sel.SetDownloading([(1, 2)]);
+        Assert.False(sel.CanSelect(1, 1));
+
+        sel.ReplaceExisting = true;
+
+        Assert.True(sel.CanSelect(1, 1));
+        Assert.True(sel.IsOwned(1, 1));
+        Assert.False(sel.CanSelect(1, 2));
+    }
+
+    [Fact]
     public void Partial_state_and_deselect()
     {
         var sel = Create();

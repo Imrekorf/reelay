@@ -170,6 +170,19 @@ Jellyfin (their Connect → Jellyfin) and Bazarr picks up the new file and searc
 `POST /Library/Media/Updated` on Jellyfin (`Jellyfin:BaseUrl`, `Jellyfin:ApiKey`). Also the fallback when an
 Arr import is rejected. Subtitles returned by the provider are saved as sidecars (`Movie (2020).en.srt`).
 
+Folders: titles Reelay adds to Radarr/Sonarr get the Jellyfin folder name `Title (Year) [tmdbid-123]` (as in
+Direct mode; without the id when `Library:IncludeTmdbIdInFolderName = false`), so Jellyfin never confuses two
+titles with the same name. Titles Radarr/Sonarr already have keep their folder. A folder already tagged
+`[tmdbid-123]` (or `[tmdbid=123]`) below the movies/shows folder is reused whatever the rest of its name,
+so a title renamed on TMDB keeps its folder and its files are still found.
+
+Existing files are never overwritten unasked. A request skips movies/episodes the library already has (a
+Radarr/Sonarr file record, or a video in the title's Radarr/Sonarr folder or Reelay folder) unless it sets
+`ReplaceExisting`; everything selected existing is a 400 naming them. Should an item turn up during the
+download, the import stops before moving anything: the job becomes `NeedsConfirmation` with the staged
+file kept, until the user replaces (`/replace-existing`, imports the staged file over the existing one) or
+keeps (`/keep-existing`, job cancelled, staged file deleted).
+
 Paths: everything relative to `Library:RootPath`; `Import:ArrRootPath` maps it when Radarr/Sonarr mount the
 library elsewhere. Staging under `Library:StagingFolder` (dot-folder so Jellyfin ignores it).
 
@@ -220,6 +233,7 @@ are stored as SHA-256 hashes (shown once on creation).
 | GET | /api/requests/{id} (jobs + attempts) | user |
 | POST | /api/requests | user |
 | POST | /api/requests/{id}/cancel, /api/requests/{id}/retry | user |
+| POST | /api/requests/{id}/replace-existing?jobId=, /api/requests/{id}/keep-existing?jobId= | user |
 | DELETE | /api/requests/{id} | admin |
 | GET | /api/providers (with score + stats) | user |
 | PUT | /api/providers/{key} (enable/disable, settings) | admin |

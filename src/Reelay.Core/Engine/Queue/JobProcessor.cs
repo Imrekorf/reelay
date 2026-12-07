@@ -38,7 +38,7 @@ public sealed class JobProcessor(
     TimeProvider time,
     ILogger<JobProcessor> logger)
 {
-    private enum Delivery { Delivered, ProviderFailed, Rescheduled }
+    private enum Delivery { Delivered, ProviderFailed, Rescheduled, AwaitingConfirmation }
 
     private sealed record Downloaded(DownloadResult Result, ResolvedStream Stream);
 
@@ -269,6 +269,12 @@ public sealed class JobProcessor(
     {
         var started = time.GetUtcNow();
         var result = await ImportOrFailAsync(new ImportItem(job.Request, job, videoPath, subtitles, info, providerKey), ct).ConfigureAwait(false);
+        if (result.ExistingFile is { } existing)
+        {
+            await AwaitConfirmationAsync(job, existing).ConfigureAwait(false);
+            return Delivery.AwaitingConfirmation;
+        }
+
         var now = time.GetUtcNow();
         await recorder.RecordAsync(new ProviderAttempt
         {
@@ -391,6 +397,15 @@ public sealed class JobProcessor(
         job.NotBefore = null;
         job.Request.StickyProviderKey = providerKey;
         await db.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>The library already has this item: the staged file waits until the user replaces or keeps.</summary>
+    private async Task AwaitConfirmationAsync(DownloadJob job, string existingFile)
+    {
+        job.Status = JobStatus.NeedsConfirmation;
+        job.LastError = $"Already in the library: {existingFile}. Replace it with the download, or keep it.";
+        logger.LogWarning("Job {Job} waits for confirmation: {File} already exists", job.Id, existingFile);
+        await SaveIgnoringDeletionAsync().ConfigureAwait(false);
     }
 
     /// <summary>Attempts++ and back off Attempts × Queue:RetryDelayMinutes; Failed after Queue:MaxAttempts.</summary>

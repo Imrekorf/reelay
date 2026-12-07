@@ -11,7 +11,7 @@ public enum MediaKindDto { Movie, Tv }
 public enum RequestStatusDto { Pending, Active, Completed, PartiallyCompleted, Failed, Cancelled }
 
 [JsonConverter(typeof(JsonStringEnumConverter<JobStatusDto>))]
-public enum JobStatusDto { Pending, Resolving, Downloading, Importing, Completed, Failed, Cancelled }
+public enum JobStatusDto { Pending, Resolving, Downloading, Importing, Completed, Failed, Cancelled, NeedsConfirmation }
 
 [JsonConverter(typeof(JsonStringEnumConverter<RequestSourceDto>))]
 public enum RequestSourceDto { Web, Api, Seerr }
@@ -113,7 +113,9 @@ public sealed record CreateRequestDto(
     // Restrict auto-select to these providers; null/empty = all enabled.
     IReadOnlyList<string>? AllowedProviderKeys = null,
     // Strict minimum stream height (0 = any quality); null = Selection:MinHeight/AcceptLowerQuality.
-    int? MinHeight = null);
+    int? MinHeight = null,
+    // Download items the library already has and replace their files; false = skip them.
+    bool ReplaceExisting = false);
 
 public sealed record AttemptDto(
     long Id,

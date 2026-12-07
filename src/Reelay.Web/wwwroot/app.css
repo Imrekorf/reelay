@@ -296,6 +296,8 @@ input[type=checkbox]:disabled + * { opacity: .5; }
 .media-hero-inner { display: flex; gap: 1.75rem; padding: 1.75rem; }
 .media-info { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
 .media-facts { display: flex; gap: .9rem; flex-wrap: wrap; align-items: center; color: var(--text-dim); font-size: .9rem; }
+.media-id { color: var(--text-dim); font-family: ui-monospace, monospace; font-size: .85rem; text-decoration: none; border-bottom: 1px dotted var(--border); }
+.media-id:hover { color: var(--text); }
 .genres { display: flex; gap: .35rem; flex-wrap: wrap; }
 .genres .chip { margin: 0; }
 .overview { margin: 0; max-width: 760px; color: #cdd2dc; }

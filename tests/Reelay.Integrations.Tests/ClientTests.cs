@@ -172,6 +172,28 @@ public class ArrClientTests
     }
 
     [Fact]
+    public async Task AddMovie_PutsTheMovieInTheGivenFolder()
+    {
+        var http = new FakeHttp((r, _) => r.RequestUri!.AbsolutePath switch
+        {
+            "/api/v3/movie/lookup/tmdb" => FakeHttp.Json("""{"tmdbId":1457,"title":"Pride and Prejudice","path":"/radarr/picks/this"}"""),
+            "/api/v3/rootfolder" => FakeHttp.Json("""[{"path":"/data/media/movies"}]"""),
+            "/api/v3/qualityprofile" => FakeHttp.Json("""[{"id":1}]"""),
+            "/api/v3/movie" => FakeHttp.Json("""{"id":9,"tmdbId":1457,"path":"/data/media/movies/x"}""", HttpStatusCode.Created),
+            _ => null,
+        });
+        var radarr = new RadarrClient(http, TestOptions.Of(new RadarrOptions { BaseUrl = "http://radarr:7878", ApiKey = "rk" }));
+
+        await radarr.AddMovieAsync(new ArrAddRequest(1457, "Pride and Prejudice", "/data/media/movies/", 1, false,
+            FolderName: "Pride and Prejudice (1995) [tmdbid-1457]"), default);
+
+        var add = http.Requests.Single(r => r.Method == HttpMethod.Post && r.Url.AbsolutePath == "/api/v3/movie");
+        var body = JsonNode.Parse(add.Body!)!;
+        Assert.Equal("/data/media/movies/Pride and Prejudice (1995) [tmdbid-1457]", (string?)body["path"]);
+        Assert.Equal("/data/media/movies", (string?)body["rootFolderPath"]);
+    }
+
+    [Fact]
     public async Task Sonarr_GetSeries_PrefersTvdbFilter()
     {
         var http = new FakeHttp((_, _) => FakeHttp.Json("""[{"id":3,"tvdbId":403245,"tmdbId":125988,"path":"/tv/Silo"}]"""));

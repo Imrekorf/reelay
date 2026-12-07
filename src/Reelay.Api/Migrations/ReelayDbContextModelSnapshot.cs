@@ -98,6 +98,9 @@ namespace Reelay.Api.Migrations
                     b.Property<string>("ProviderKey")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("ReplaceExisting")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid>("RequestId")
                         .HasColumnType("TEXT");
 

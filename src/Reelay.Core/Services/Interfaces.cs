@@ -110,6 +110,12 @@ public interface IRequestService
     Task<bool> RetryAsync(Guid id, CancellationToken cancellationToken);
 
     Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Answers the jobs waiting for confirmation (all of the request, or only <paramref name="jobId"/>): replace
+    /// imports the staged file over the existing one, keep cancels the job and drops the staged file.
+    /// </summary>
+    Task<bool> ResolveExistingAsync(Guid id, Guid? jobId, bool replace, CancellationToken cancellationToken);
 }
 
 /// <summary>Wakes the queue worker (new request, retry). Singleton.</summary>
@@ -216,7 +222,21 @@ public sealed record ImportItem(
     MediaFileInfo Info,
     string ProviderKey);
 
-public sealed record ImportResult(bool Success, string? FinalPath, string? Detail);
+/// <param name="ExistingFile">Set when the import stopped because the library already has this item (not replaced).</param>
+public sealed record ImportResult(bool Success, string? FinalPath, string? Detail, string? ExistingFile = null);
+
+/// <summary>A movie (season and episode 0) or an episode.</summary>
+public readonly record struct LibraryItem(int Season, int Episode);
+
+/// <summary>Files the library already has, so they are not overwritten unasked.</summary>
+public interface ILibraryInventory
+{
+    /// <summary>
+    /// Items of the title that already have a file, with its path: Radarr/Sonarr's record and the title's
+    /// folders on disk. Best effort: an unreachable Radarr/Sonarr only leaves the disk check.
+    /// </summary>
+    Task<IReadOnlyDictionary<LibraryItem, string>> FindExistingAsync(MediaKind kind, int tmdbId, string title, int? year, CancellationToken cancellationToken);
+}
 
 public interface ILibraryImporter
 {

@@ -64,6 +64,10 @@ public static class Format
 
     public static string KindSegment(MediaKindDto kind) => kind.ToString().ToLowerInvariant();
 
+    public static string TmdbUrl(MediaKindDto kind, int tmdbId) => $"https://www.themoviedb.org/{KindSegment(kind)}/{tmdbId}";
+
+    public static string ImdbUrl(string imdbId) => $"https://www.imdb.com/title/{Uri.EscapeDataString(imdbId)}/";
+
     public static bool TryParseKind(string? segment, out MediaKindDto kind) =>
         Enum.TryParse(segment, ignoreCase: true, out kind) && Enum.IsDefined(kind);
 

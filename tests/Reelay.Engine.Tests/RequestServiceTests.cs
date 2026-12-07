@@ -108,4 +108,27 @@ public class RequestServiceTests
 
         Assert.False(await service.CancelAsync(Guid.NewGuid(), default));
     }
+
+    [Fact]
+    public async Task Create_skips_items_already_in_the_library_unless_replacing()
+    {
+        await using var host = new TestHost([FakeProvider.Ok("a")]);
+        host.Metadata.Details = Show;
+        host.Inventory.Existing[new LibraryItem(1, 1)] = "/lib/S01E01.mkv";
+        host.Inventory.Existing[new LibraryItem(1, 2)] = "/lib/S01E02.mkv";
+        using var scope = host.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IRequestService>();
+
+        var refused = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            service.CreateAsync(new CreateRequestDto(MediaKindDto.Tv, 100, [new SeasonSelectionDto(1, [1, 2])]), RequestSource.Web, "u", default));
+        Assert.Contains("S01E01, S01E02", refused.Message);
+
+        var created = await service.CreateAsync(new CreateRequestDto(MediaKindDto.Tv, 100, [new SeasonSelectionDto(1)]), RequestSource.Web, "u", default);
+        Assert.Equal([3], created.Jobs.Select(j => j.Episode));
+
+        await service.CreateAsync(new CreateRequestDto(MediaKindDto.Tv, 100, [new SeasonSelectionDto(1, [1])], ReplaceExisting: true), RequestSource.Web, "u", default);
+        var jobs = await host.WithDbAsync(db => db.Jobs.OrderBy(j => j.Episode).Select(j => new { j.Episode, j.ReplaceExisting }).ToListAsync());
+        Assert.Equal([(1, true), (3, false)], jobs.Select(j => (j.Episode!.Value, j.ReplaceExisting)));
+    }
+
 }

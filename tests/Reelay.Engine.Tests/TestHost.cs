@@ -23,6 +23,7 @@ public sealed class TestHost : IAsyncDisposable
     public FakeDownloader Downloader { get; } = new();
     public FakeValidator Validator { get; } = new();
     public FakeImporter Importer { get; } = new();
+    public FakeInventory Inventory { get; } = new();
     public FakeMetadata Metadata { get; } = new();
     public ManualTime Time { get; } = new(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
     public string Root { get; }
@@ -57,6 +58,7 @@ public sealed class TestHost : IAsyncDisposable
         services.Replace(ServiceDescriptor.Singleton<IMediaDownloader>(Downloader));
         services.Replace(ServiceDescriptor.Singleton<IMediaValidator>(Validator));
         services.AddSingleton<ILibraryImporter>(Importer);
+        services.AddSingleton<ILibraryInventory>(Inventory);
         services.AddSingleton<IMetadataService>(Metadata);
         services.AddSingleton<IProviderHttp, FakeHttp>();
         services.AddSingleton<IPublicNetworkGuard>(new FakeNetworkGuard());
@@ -104,6 +106,12 @@ public sealed class TestHost : IAsyncDisposable
     {
         using var scope = Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<Reelay.Core.Engine.Queue.JobProcessor>().ProcessAsync(jobId, ct);
+    }
+
+    public async Task ResolveExistingAsync(Guid requestId, bool replace)
+    {
+        using var scope = Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IRequestService>().ResolveExistingAsync(requestId, null, replace, default);
     }
 
     public Task<DownloadJob> GetJobAsync(Guid id) =>
@@ -206,6 +214,14 @@ public sealed class FakeImporter : ILibraryImporter
         lock (Calls) { Calls.Add(item); n = Calls.Count; }
         return Task.FromResult(Behaviour?.Invoke(item, n) ?? new ImportResult(true, "/library/" + Path.GetFileName(item.VideoPath), null));
     }
+}
+
+public sealed class FakeInventory : ILibraryInventory
+{
+    public Dictionary<LibraryItem, string> Existing { get; } = [];
+
+    public Task<IReadOnlyDictionary<LibraryItem, string>> FindExistingAsync(MediaKind kind, int tmdbId, string title, int? year, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<LibraryItem, string>>(Existing);
 }
 
 public sealed class FakeMetadata : IMetadataService

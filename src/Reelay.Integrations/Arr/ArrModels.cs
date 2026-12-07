@@ -3,13 +3,15 @@ namespace Reelay.Integrations.Arr;
 /// <summary>What Radarr/Sonarr need to add a title that isn't in their library yet.</summary>
 /// <param name="RootFolderPath">Root folder as Radarr/Sonarr see it; added to them when missing.</param>
 /// <param name="TvdbId">Sonarr: TVDB id from TMDB's external ids, if known (more reliable lookup).</param>
+/// <param name="FolderName">Folder below the root ("Silo (2023) [tmdbid-125988]"); null = Radarr/Sonarr name it.</param>
 public sealed record ArrAddRequest(
     int TmdbId,
     string Title,
     string RootFolderPath,
     int QualityProfileId,
     bool Monitored,
-    int? TvdbId = null);
+    int? TvdbId = null,
+    string? FolderName = null);
 
 /// <summary>A movie in Radarr or a series in Sonarr.</summary>
 /// <param name="Path">Folder as Radarr/Sonarr see it.</param>

@@ -14,7 +14,8 @@ namespace Reelay.Core.Requests;
 /// item (movie / season+episode). Creating a request for media that already has an open request
 /// (Pending/Active) adds only the missing items to that request and returns it (its provider choice is kept);
 /// when nothing is missing, the open request is returned unchanged. Otherwise a new request is created
-/// (items already queued in another open request are skipped).
+/// (items already queued in another open request are skipped). Items the library already has are skipped too,
+/// unless the request asks to replace them.
 /// </summary>
 public sealed class RequestService(
     ReelayDbContext db,
@@ -22,12 +23,17 @@ public sealed class RequestService(
     IMetadataService metadata,
     IQueueSignal signal,
     IJobProgressTracker tracker,
+    ILibraryInventory inventory,
+    StagingArea staging,
     RunningJobs runningJobs,
     TimeProvider time,
     ILogger<RequestService> logger) : IRequestService
 {
     public const int MaxAttemptsInDetails = 200;
     public const int MaxMinHeight = 4320;
+
+    private static readonly JobStatus[] OpenStatuses =
+        [JobStatus.Pending, JobStatus.Resolving, JobStatus.Downloading, JobStatus.Importing, JobStatus.NeedsConfirmation];
 
     public async Task<RequestDetailsDto> CreateAsync(CreateRequestDto dto, RequestSource source, string? user, CancellationToken cancellationToken)
     {
@@ -64,13 +70,14 @@ public sealed class RequestService(
             throw new RequestValidationException("No aired episodes selected.");
 
         // De-duplication against open jobs of the same media.
-        var openStatuses = new[] { JobStatus.Pending, JobStatus.Resolving, JobStatus.Downloading, JobStatus.Importing };
         var queued = await db.Jobs.AsNoTracking()
-            .Where(j => j.Request.Kind == kind && j.Request.TmdbId == dto.TmdbId && openStatuses.Contains(j.Status))
+            .Where(j => j.Request.Kind == kind && j.Request.TmdbId == dto.TmdbId && OpenStatuses.Contains(j.Status))
             .Select(j => new { j.Season, j.Episode })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        var queuedSet = queued.Select(q => (q.Season ?? 0, q.Episode ?? 0)).ToHashSet();
-        var missing = items.Where(i => !queuedSet.Contains((i.Season ?? 0, i.Episode ?? 0))).ToList();
+        var queuedSet = queued.Select(q => new LibraryItem(q.Season ?? 0, q.Episode ?? 0)).ToHashSet();
+        var missing = items.Where(i => !queuedSet.Contains(i.Key)).ToList();
+        if (!dto.ReplaceExisting)
+            missing = await SkipExistingAsync(details, missing, cancellationToken).ConfigureAwait(false);
 
         var open = await db.Requests.Include(r => r.Jobs)
             .Where(r => r.Kind == kind && r.TmdbId == dto.TmdbId && (r.Status == RequestStatus.Pending || r.Status == RequestStatus.Active))
@@ -120,6 +127,7 @@ public sealed class RequestService(
                 Episode = item.Episode,
                 EpisodeTitle = item.Title,
                 RuntimeMinutes = item.RuntimeMinutes ?? details.RuntimeMinutes,
+                ReplaceExisting = dto.ReplaceExisting,
                 SortOrder = item.Season is { } s && item.Episode is { } e ? s * 1000 + e : 0,
                 CreatedAt = now,
             };
@@ -133,7 +141,33 @@ public sealed class RequestService(
         return (await GetAsync(request.Id, cancellationToken).ConfigureAwait(false))!;
     }
 
-    public sealed record JobItem(int? Season, int? Episode, string? Title, int? RuntimeMinutes);
+    public sealed record JobItem(int? Season, int? Episode, string? Title, int? RuntimeMinutes)
+    {
+        public LibraryItem Key => new(Season ?? 0, Episode ?? 0);
+    }
+
+    /// <summary>Drops the items the library already has; all of them existing is a validation error naming them.</summary>
+    private async Task<List<JobItem>> SkipExistingAsync(MediaDetailsDto details, List<JobItem> items, CancellationToken ct)
+    {
+        if (items.Count == 0)
+            return items;
+        var existing = await inventory.FindExistingAsync(details.Kind.ToEntity(), details.TmdbId, details.Title, details.ReleaseDate?.Year, ct)
+            .ConfigureAwait(false);
+        var missing = items.Where(i => !existing.ContainsKey(i.Key)).ToList();
+        if (missing.Count == 0)
+            throw new RequestValidationException(AlreadyInLibraryMessage(details, items, existing));
+        if (missing.Count < items.Count)
+            logger.LogInformation("{Title}: skipping {Count} item(s) already in the library", details.Title, items.Count - missing.Count);
+        return missing;
+    }
+
+    private static string AlreadyInLibraryMessage(MediaDetailsDto details, IReadOnlyList<JobItem> items, IReadOnlyDictionary<LibraryItem, string> existing)
+    {
+        var what = details.Kind == MediaKindDto.Movie
+            ? $"{details.Title} is already in the library ({existing[items[0].Key]})"
+            : $"Already in the library: {string.Join(", ", items.Select(i => $"S{i.Season:00}E{i.Episode:00}"))}";
+        return $"{what}. Choose \"Replace files already in the library\" to download again.";
+    }
 
     /// <summary>
     /// TV selection → episodes. Null/empty selection = every aired episode of every season except season 0
@@ -234,11 +268,8 @@ public sealed class RequestService(
         // Stop the running job first; its processor marks it Cancelled and cleans staging.
         runningJobs.CancelRequest(id);
         var now = time.GetUtcNow();
-        foreach (var job in request.Jobs.Where(j => j.Status is JobStatus.Pending || j.Status.IsActive()))
-        {
-            job.Status = JobStatus.Cancelled;
-            job.CompletedAt = now;
-        }
+        foreach (var job in request.Jobs.Where(j => OpenStatuses.Contains(j.Status)))
+            Cancel(job, now);
         if (request.Status != RequestStatus.Completed)
         {
             request.Status = RequestStatus.Cancelled;
@@ -275,12 +306,57 @@ public sealed class RequestService(
         return true;
     }
 
+    public async Task<bool> ResolveExistingAsync(Guid id, Guid? jobId, bool replace, CancellationToken cancellationToken)
+    {
+        var request = await db.Requests.Include(r => r.Jobs).FirstOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false);
+        if (request is null || (jobId is not null && request.Jobs.All(j => j.Id != jobId)))
+            return false;
+
+        var now = time.GetUtcNow();
+        foreach (var job in request.Jobs.Where(j => j.Status == JobStatus.NeedsConfirmation && (jobId is null || j.Id == jobId)))
+        {
+            if (replace)
+                QueueReplacement(job);
+            else
+                Cancel(job, now, "Kept the file already in the library.");
+        }
+
+        RequestStatusUpdater.Apply(request, now);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (replace)
+            signal.Notify();
+        return true;
+    }
+
+    /// <summary>The worker imports the staged file again, now allowed to replace.</summary>
+    private static void QueueReplacement(DownloadJob job)
+    {
+        job.ReplaceExisting = true;
+        job.Status = JobStatus.Pending;
+        job.NotBefore = null;
+        job.LastError = null;
+    }
+
+    private void Cancel(DownloadJob job, DateTimeOffset now, string? reason = null)
+    {
+        if (job.Status == JobStatus.NeedsConfirmation)
+        {
+            staging.Clean(job.Id);
+            job.OutputPath = null;
+        }
+        job.Status = JobStatus.Cancelled;
+        job.CompletedAt = now;
+        job.LastError = reason ?? job.LastError;
+    }
+
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
         var request = await db.Requests.FirstOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false);
         if (request is null)
             return false;
         runningJobs.CancelRequest(id);
+        foreach (var job in await db.Jobs.Where(j => j.RequestId == id && j.Status == JobStatus.NeedsConfirmation).ToListAsync(cancellationToken).ConfigureAwait(false))
+            staging.Clean(job.Id);
         db.Requests.Remove(request); // cascades to jobs; attempts keep their (dangling) JobId as history
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return true;

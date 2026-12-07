@@ -26,6 +26,10 @@ namespace Reelay.Integrations.Library;
 /// with Jellyfin naming, reusing the Radarr/Sonarr folder when they have the title (no duplicate folders).
 /// </para>
 /// Then, best effort: Jellyfin is told about the file and Bazarr asked to search subtitles.
+/// <para>
+/// An item the library already has is only replaced when the job allows it; otherwise the result names the
+/// existing file and nothing is moved.
+/// </para>
 /// </summary>
 public sealed class LibraryImporter(
     IRadarrClient radarr,
@@ -33,6 +37,7 @@ public sealed class LibraryImporter(
     IJellyfinClient jellyfin,
     IBazarrClient bazarr,
     ITmdbClient tmdb,
+    ILibraryInventory inventory,
     IOptionsMonitor<LibraryOptions> libraryOptions,
     IOptionsMonitor<ImportOptions> importOptions,
     IOptionsMonitor<AppOptions> appOptions,
@@ -48,6 +53,8 @@ public sealed class LibraryImporter(
     {
         if (Validate(item) is { } invalid)
             return invalid;
+        if (!item.Job.ReplaceExisting && await FindExistingAsync(item, cancellationToken) is { } existing)
+            return AlreadyInLibrary(existing);
 
         var work = StartWork(item);
         if (work.Import.Mode == ImportMode.Arr && work.Arr.IsConfigured
@@ -64,6 +71,16 @@ public sealed class LibraryImporter(
             return new ImportResult(false, null, "An episode job without season/episode number can't be imported.");
         return null;
     }
+
+    private async Task<string?> FindExistingAsync(ImportItem item, CancellationToken ct)
+    {
+        var request = item.Request;
+        var existing = await inventory.FindExistingAsync(request.Kind, request.TmdbId, request.Title, request.Year, ct);
+        return existing.GetValueOrDefault(new LibraryItem(item.Job.Season ?? 0, item.Job.Episode ?? 0));
+    }
+
+    private static ImportResult AlreadyInLibrary(string existingFile) =>
+        new(false, null, $"Already in the library: {existingFile}", existingFile);
 
     private ImportWork StartWork(ImportItem item)
     {
@@ -119,9 +136,12 @@ public sealed class LibraryImporter(
         var arrFolder = work.ToLocal(work.ArrTitle?.Path);
         var (folder, baseName) = LibraryLocation(work, arrFolder);
         var finalPath = Path.Combine(folder, baseName + work.Extension);
+        var replace = work.Item.Job.ReplaceExisting;
+        if (!replace && File.Exists(finalPath))
+            return AlreadyInLibrary(finalPath);
         try
         {
-            FileMover.Move(work.Source, finalPath);
+            FileMover.Move(work.Source, finalPath, overwrite: replace);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -185,7 +205,8 @@ public sealed class LibraryImporter(
             return null;
         }
 
-        var add = new ArrAddRequest(request.TmdbId, request.Title, rootFolder, arr.QualityProfileId, arr.Monitored, work.TvdbId);
+        var folderName = work.Paths.TitleFolderName(request.Title, request.Year, request.TmdbId);
+        var add = new ArrAddRequest(request.TmdbId, request.Title, rootFolder, arr.QualityProfileId, arr.Monitored, work.TvdbId, folderName);
         var added = work.IsMovie ? await radarr.AddMovieAsync(add, ct) : await sonarr.AddSeriesAsync(add, ct);
         if (added is null)
             logger.LogWarning("{Manager} can't find TMDB {TmdbId} (\"{Title}\") to add it.", arr.Name, request.TmdbId, request.Title);

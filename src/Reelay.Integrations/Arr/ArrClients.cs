@@ -55,6 +55,9 @@ public interface ISonarrClient : IArrClient
     Task<ArrTitle?> AddSeriesAsync(ArrAddRequest request, CancellationToken ct);
 
     Task<ArrEpisode?> GetEpisodeAsync(int seriesId, int season, int episode, CancellationToken ct);
+
+    /// <summary>Every episode of the series; FilePath may be null for an episode that has a file.</summary>
+    Task<IReadOnlyList<ArrEpisode>> GetEpisodesAsync(int seriesId, CancellationToken ct);
 }
 
 public abstract class ArrClientBase(IHttpClientFactory httpFactory, string clientName)
@@ -94,8 +97,12 @@ public abstract class ArrClientBase(IHttpClientFactory httpFactory, string clien
     protected async Task<ArrTitle?> AddTitleAsync(string resource, JsonObject title, ArrAddRequest request,
         Func<JsonObject, ArrTitle> toTitle, Func<Task<ArrTitle?>> findExisting, CancellationToken ct)
     {
-        title.Remove("path"); // Radarr/Sonarr name the folder themselves
-        title["rootFolderPath"] = await EnsureRootFolderAsync(request.RootFolderPath, ct);
+        var rootFolder = await EnsureRootFolderAsync(request.RootFolderPath, ct);
+        title["rootFolderPath"] = rootFolder;
+        if (request.FolderName is null)
+            title.Remove("path"); // Radarr/Sonarr name the folder themselves
+        else
+            title["path"] = CombineArrPath(rootFolder, request.FolderName);
         title["qualityProfileId"] = await ResolveQualityProfileAsync(request.QualityProfileId, ct);
         title["monitored"] = request.Monitored;
 
@@ -107,6 +114,13 @@ public abstract class ArrClientBase(IHttpClientFactory httpFactory, string clien
 
         await IntegrationHttp.EnsureSuccessAsync(response, Name, ct);
         return null;
+    }
+
+    /// <summary>Joins with the separator the root folder uses (Radarr/Sonarr may run on Windows).</summary>
+    private static string CombineArrPath(string root, string folder)
+    {
+        var separator = root.Contains('/') || !root.Contains('\\') ? '/' : '\\';
+        return root.TrimEnd('/', '\\') + separator + folder;
     }
 
     /// <summary>The root folder (added when Radarr/Sonarr don't have it); titles can only be added below a known one.</summary>
@@ -267,23 +281,30 @@ public sealed class SonarrClient(IHttpClientFactory httpFactory, IOptionsMonitor
 
     public async Task<ArrEpisode?> GetEpisodeAsync(int seriesId, int season, int episode, CancellationToken ct)
     {
-        var episodes = await SendAsync<JsonArray>(HttpMethod.Get,
-            $"api/v3/episode?seriesId={seriesId}&seasonNumber={season}&includeEpisodeFile=true", null, ct) ?? [];
-        var match = episodes.OfType<JsonObject>()
-            .FirstOrDefault(e => Int(e["seasonNumber"]) == season && Int(e["episodeNumber"]) == episode);
-        if (match is null)
-            return null;
+        var match = (await QueryEpisodesAsync($"seriesId={seriesId}&seasonNumber={season}", ct))
+            .FirstOrDefault(e => e.Season == season && e.Episode == episode);
+        if (match is not { FileId: { } fileId, FilePath: null })
+            return match;
 
-        int? fileId = Int(match["episodeFileId"]) is > 0 and var id ? id : null;
-        var filePath = Str(match["episodeFile"]?["path"]);
-        if (fileId is not null && filePath is null)
-        {
-            var file = await SendAsync<JsonObject>(HttpMethod.Get, $"api/v3/episodefile/{fileId}", null, ct, nullOn404: true);
-            filePath = Str(file?["path"]);
-        }
-
-        return new ArrEpisode(Int(match["id"]) ?? 0, season, episode, fileId, filePath);
+        var file = await SendAsync<JsonObject>(HttpMethod.Get, $"api/v3/episodefile/{fileId}", null, ct, nullOn404: true);
+        return match with { FilePath = Str(file?["path"]) };
     }
+
+    public Task<IReadOnlyList<ArrEpisode>> GetEpisodesAsync(int seriesId, CancellationToken ct) =>
+        QueryEpisodesAsync($"seriesId={seriesId}", ct);
+
+    private async Task<IReadOnlyList<ArrEpisode>> QueryEpisodesAsync(string query, CancellationToken ct)
+    {
+        var episodes = await SendAsync<JsonArray>(HttpMethod.Get, $"api/v3/episode?{query}&includeEpisodeFile=true", null, ct) ?? [];
+        return episodes.OfType<JsonObject>().Select(ToEpisode).ToList();
+    }
+
+    private static ArrEpisode ToEpisode(JsonObject e) => new(
+        Int(e["id"]) ?? 0,
+        Int(e["seasonNumber"]) ?? 0,
+        Int(e["episodeNumber"]) ?? 0,
+        Int(e["episodeFileId"]) is > 0 and var id ? id : null,
+        Str(e["episodeFile"]?["path"]));
 
     /// <summary>Lookup by tvdb:, then tmdb:, then title (older Sonarr versions don't know "tmdb:").</summary>
     private async Task<JsonObject?> LookUpAsync(ArrAddRequest request, CancellationToken ct)
